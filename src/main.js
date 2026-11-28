@@ -57,6 +57,7 @@ import { playGrandFinale } from './ui/GrandFinale.js';
 import { checkFinaleLogro, finaleButtonShown, finaleDue } from './sim/finale.js';
 import { FinaleInfo } from './ui/finaleInfo.js';
 import { cappedCoins, cappedPlayTime, cappedTotal } from './ui/capped.js';
+import { countryTimePlayed } from './sim/clockCap.js';
 
 const AUTOSAVE_MS = 10_000;
 const MIN_OFFLINE_S = 30;
@@ -808,7 +809,7 @@ function bindMenu(game, sound, music, getActive, grandFinale, stats) {
     // Across all regions and (v5.10) every run, the same numbers as 📊 Statistics › The whole game.
     const { sold, earned } = gameTotals(s);
     document.getElementById('menu-stats').innerHTML = [
-      t('⏱️ Tiempo jugado: <b>{time}</b>', { time: cappedPlayTime(clockOf(s)) }),
+      t('⏱️ Tiempo jugado: <b>{time}</b>', { time: cappedPlayTime(countryTimePlayed(s)) }),
       t('💰 Ganado en total: <b>{coins}</b>', { coins: cappedCoins(earned) }),
       t('📦 Productos vendidos: <b>{n}</b>', { n: cappedTotal('sold', sold) }),
     ].map((li) => `<li>${li}</li>`).join('');

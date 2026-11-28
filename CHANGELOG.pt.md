@@ -4,6 +4,7 @@
 - **⚡ Tudo no máximo, no editor de partidas:** uma opção recolhida no fim da aba 🛠️ Avançado monta uma partida com tudo no limite para fazer testes (regiões, eventos, festas, álbum, conquistas…), mantendo suas configurações.
 - **🎻 Desligue instrumentos:** em ⚙️ há uma lista com os 36 instrumentos da música; desligue os que não quiser ouvir (o tiple, o baixo, até a melodia) e eles se calam em todas as músicas de uma vez.
 - **🎛️ Sua própria versão na página de música:** cada música pode ser ouvida e baixada em WAV ou MIDI sem os instrumentos que você desligar, feita no seu navegador como no jogo.
+- **⏱️ Relógios com limite real:** o relógio do país para de crescer em 1.000 h e o da partida de cada região em 100 h (anos inteiros do jogo são descontados, então a hora, o dia e a estação não mudam); o tempo jogado continua mostrando «∞» e os anos vividos continuam contando.
 
 ## v5.21.2 — Na gruta do rei da montanha
 - **🎃 Nova música para o Halloween:** na sua praça agora toca «Na gruta do rei da montanha» (Grieg, 1875) com fagote, clarinete, celesta, cordas em pizzicato e tímpanos, cada vez mais forte, no lugar de «Cumbia das fantasias».

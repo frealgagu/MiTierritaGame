@@ -5,6 +5,7 @@
 // the regions.
 import { TICK } from './Game.js';
 import { refillSlots } from '../sim/events.js';
+import { capCountryClock } from '../sim/clockCap.js';
 
 export class World {
   constructor(state) {
@@ -19,6 +20,7 @@ export class World {
       this.step(TICK);
       this.accumulator -= TICK;
     }
+    capCountryClock(this.state);
   }
 
   step(dt) {
@@ -30,6 +32,7 @@ export class World {
   catchUp(seconds, cap) {
     const total = Math.min(Math.max(seconds, 0), cap);
     this.state.playTime += total;
+    capCountryClock(this.state);
     refillSlots(this.state);
     return { seconds: total };
   }

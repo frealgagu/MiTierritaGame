@@ -10,6 +10,7 @@ import { YEAR_DAYS, DAY_LENGTH } from './calendar.js';
 import { gainRenown, pageDone } from './renown.js';
 import { CAPS, capAdd } from '../data/caps.js';
 import { bankTotals } from './totals.js';
+import { runTimePlayed } from './clockCap.js';
 
 const YEAR = YEAR_DAYS * DAY_LENGTH;
 
@@ -29,7 +30,8 @@ export function bankRun(state, profile) {
   }
   life.earned = capAdd(life.earned, state.totalEarned ?? 0, CAPS.lifetimeEarned);
   bankTotals(state, profile);
-  life.playTime += state.playTime ?? 0;
+  // (v6.0.0) With what the run clock's cap took off, and kept within the 100 years it counts for.
+  life.playTime = Math.min(CAPS.years * YEAR, (life.playTime ?? 0) + runTimePlayed(state));
 }
 
 // state: region save   profile: player's (held by Eje Cafetero save)
@@ -50,7 +52,7 @@ export function metric(state, name, profile) {
     case 'earned':
       return Math.min(CAPS.lifetimeEarned, life.earned + state.totalEarned);
     case 'years':
-      return Math.min(CAPS.years, (life.playTime + state.playTime) / YEAR);
+      return Math.min(CAPS.years, (life.playTime + runTimePlayed(state)) / YEAR);
     // Every reset run reached second ending, and earlier the first ending (final zone).
     // (v5.9) Both stop at 60, like the restarts and the run number.
     case 'endings':

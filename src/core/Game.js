@@ -16,6 +16,7 @@ import { clockOf, workOf, workSeconds } from '../sim/calendar.js';
 import { boardObjective, eventItems, secureMedal, stepSupply } from '../sim/events.js';
 import { buildAll, buyZoneBoost } from '../sim/zoneBoost.js';
 import { count } from '../sim/totals.js';
+import { capRunClock } from '../sim/clockCap.js';
 
 export const TICK = 0.1; // s, simulation advances at 10 ticks/s
 // s of game time actually simulated on resume; the rest is extrapolated. Until v3.65 this was 2 h: with a
@@ -44,6 +45,13 @@ export class Game {
       this.step(TICK);
       this.accumulator -= TICK;
     }
+    this.capClock();
+  }
+
+  // (v6.0.0) The run clock under its cap (sim/clockCap.js), with the income log following it.
+  capClock() {
+    const shift = capRunClock(this.state);
+    if (shift) for (const e of this.incomeLog) e.t -= shift;
   }
 
   step(dt) {
@@ -143,6 +151,7 @@ export class Game {
       s.playTime += rest;
       capCoins(s);
     }
+    this.capClock();
     trail(0);
     return { seconds: total, coins: s.coins - before };
   }

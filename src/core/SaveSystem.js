@@ -14,6 +14,7 @@ import { REGIONS_BY_ID } from '../data/regions.js';
 import { GOALS_BY_ID } from '../data/goals.js';
 import { PRODUCTS } from '../data/products.js';
 import { masteryReady } from '../sim/legacy.js';
+import { capCountryClock, capRunClock } from '../sim/clockCap.js';
 
 const KEY = 'mitierrita.save';
 
@@ -88,7 +89,11 @@ function migrate(data) {
     old.regions = regions;
     game = toFormat10(migrateProfile(old));
   }
-  return linkRegions(normalize(game));
+  const root = linkRegions(normalize(game));
+  // (v6.0.0) Saves from before the clock caps come within them (sim/clockCap.js).
+  capCountryClock(root);
+  for (const st of Object.values(root.regions)) capRunClock(st);
+  return root;
 }
 
 // Every region save holds only its own run (sim/state.js: REGION_KEYS). What it keeps on restart (resets, finished,

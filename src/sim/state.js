@@ -49,6 +49,7 @@ export function createInitialState(now = Date.now(), regionId = 'cafetero') {
     coins: 0,
     totalEarned: 0,
     playTime: 0, // this run's time (the date is the country's: clockOf)
+    runShift: 0, // (v6.0.0) run time the 100 h cap took off (sim/clockCap.js)
     nextId: 1,
     // Stations across all zones (ids are unique); added when built.
     stations: {
@@ -80,16 +81,17 @@ export function createInitialState(now = Date.now(), regionId = 'cafetero') {
 //   events: the two game-wide slots and every event's open board, last time played and rounds (sim/events.js).
 //   regions: every open region's save, Eje Cafetero first.
 //   bogotaNet: the v4.6 Bogotá migration is not needed (core/SaveSystem.js: resetOldBogota).
-export const GLOBAL_KEYS = ['version', 'savedAt', 'playTime', 'profile', 'settings', 'events', 'regions', 'bogotaNet'];
+export const GLOBAL_KEYS = ['version', 'savedAt', 'playTime', 'clockShift', 'profile', 'settings', 'events', 'regions', 'bogotaNet'];
 // What a region save may hold (and nothing that belongs to the whole game).
 // (A fixed list: computing it from createInitialState at load time would run before the modules it needs are ready.
 // test/format10.test.js checks that both match.)
-export const REGION_KEYS = ['region', 'coins', 'totalEarned', 'playTime', 'nextId', 'stations', 'zones', 'routes', 'mules', 'stats', 'counted', 'hints', 'research', 'goals', 'mastered'];
+export const REGION_KEYS = ['region', 'coins', 'totalEarned', 'playTime', 'runShift', 'nextId', 'stations', 'zones', 'routes', 'mules', 'stats', 'counted', 'hints', 'research', 'goals', 'mastered'];
 export function createGameState(now = Date.now()) {
   return linkRegions({
     version: SAVE_VERSION,
     savedAt: now,
     playTime: 0,
+    clockShift: 0, // (v6.0.0) country time the 1,000 h cap took off (sim/clockCap.js)
     profile: { renown: 0, renownTotal: 0, medals: {}, history: [], album: [], decor: {}, keep: {} },
     settings: { sound: true, music: true, zone: 'finca' },
     events: { slots: [null, null], global: true, boards: {}, last: {}, count: {} },

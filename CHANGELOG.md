@@ -4,6 +4,7 @@
 - **⚡ Everything at its maximum, in the save editor:** a folded option at the end of its 🛠️ Advanced tab makes a game with everything at its top for testing (regions, events, fiestas, album, achievements…), keeping your settings.
 - **🎻 Switch instruments off:** ⚙️ has a list of the music's 36 instruments; switch off the ones you don't want to hear (the tiple, the bass, even the melody) and they go quiet in every piece at once.
 - **🎛️ Your own version on the music page:** each piece can now be heard and downloaded as WAV or MIDI without the instruments you switch off, made right in your browser like in the game.
+- **⏱️ Clocks with a real limit:** the country clock stops growing at 1,000 h and each region's run clock at 100 h (whole game years come off them, so the hour, the day and the season stay the same); time played still reads «∞» and the years lived keep counting.
 
 ## v5.21.2 — In the Hall of the Mountain King
 - **🎃 New music for Halloween:** its square now plays «In the Hall of the Mountain King» (Grieg, 1875) with bassoon, clarinet, celesta, pizzicato strings and timpani, growing louder each time round, in place of «Cumbia de los disfraces».

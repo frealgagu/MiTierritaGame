@@ -19,6 +19,7 @@ import { gameTotals } from '../sim/totals.js';
 import { clockOf } from '../sim/calendar.js';
 import { RESEARCH } from '../data/research.js';
 import { GRAN_FINAL_LOGRO } from '../data/logros.js';
+import { countryTimePlayed, runTimePlayed } from '../sim/clockCap.js';
 
 const KINDS = ['gold', 'silver', 'bronze'];
 const sum = (obj) => Object.values(obj ?? {}).reduce((a, b) => a + b, 0);
@@ -86,7 +87,7 @@ export class StatsView {
     const stickers = ALBUM.filter((pg) => regions.includes(pg.region)).flatMap((pg) => pg.stickers);
     return card(t('🇨🇴 Todo el juego'), [
       // (v5.12) The country clock: it never restarts (before, it was Eje Cafetero's run and went back to 0 with it).
-      row(t('⏱️ Tiempo jugado'), cappedPlayTime(clockOf(root))),
+      row(t('⏱️ Tiempo jugado'), cappedPlayTime(countryTimePlayed(root))),
       row(t('💰 Ganado en total'), cappedCoins(earned)),
       row(t('📦 Productos vendidos'), cappedTotal('sold', sold)),
       row(t('🏭 Productos producidos'), cappedTotal('produced', produced)),
@@ -116,7 +117,7 @@ export class StatsView {
       row(t('🚩 Veces completada'), `${metric(state, 'endings', profile)}`),
       row(t('🏁 Segundos finales'), `${metric(state, 'masteries', profile)}`),
       row(t('📅 Años vividos'), cappedCount(Math.floor(metric(state, 'years', profile)), CAPS.years)),
-      row(t('⏱️ Tiempo jugado en esta partida'), cappedRunTime(state.playTime)),
+      row(t('⏱️ Tiempo jugado en esta partida'), cappedRunTime(runTimePlayed(state))),
       row(t('💰 Monedas'), cappedCoins(state.coins)),
       row(t('💰 Ganado en esta partida'), cappedCoins(state.totalEarned ?? 0)),
       row(t('💰 Ganado en total'), cappedCoins(metric(state, 'earned', profile))),
