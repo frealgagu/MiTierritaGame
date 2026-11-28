@@ -29,6 +29,7 @@ import { countAmount, joinTime, parseAmount, plainAmount, shortAmount, splitTime
 import { MAX_LEVEL } from '../sim/rules.js';
 import { FIESTAS_BY_ID, FIESTA_ART, FIESTA_PAGES } from '../data/fiestas.js';
 import { seasonEventOf, seasonOf } from '../sim/seasonEvents.js';
+import { maxedGame } from '../sim/maxOut.js';
 
 let root = null; // the whole game's save being edited
 let fileName = '';
@@ -543,6 +544,23 @@ function advanced() {
       }, t('Aplicar el texto')),
     ),
   );
+  // (v6.0.0) Everything at its maximum, folded away at the end: a whole game for testing (sim/maxOut.js).
+  const max = el('details', { class: 'group' }, el('summary', {}, t('⚡ Todo al máximo')));
+  max.append(
+    el('p', { class: 'hint' }, t('Reemplaza la partida por una con todo al máximo, para probar el juego: todas las regiones y zonas completas con todo en nivel 100, investigaciones, objetivos e hitos; monedas, vendidos y producidos al tope; el álbum, las decoraciones, las mascotas, las medallas y los logros completos; todos los eventos y los de temporada abiertos y ganados, con sus estaciones en 50; los relojes en 0:00:00 y los avisos ya vistos. Se conserva tu configuración (música, instrumentos, volumen, viajes, minimizar o pausar).')),
+    el('button', {
+      class: 'btn danger',
+      onclick: () => {
+        if (!confirm(t('¿Reemplazar la partida abierta por una con todo al máximo? Lo que no hayas exportado se pierde.'))) return;
+        root = maxedGame(root.settings);
+        fileName = '';
+        tab = 'general';
+        render();
+        message(t('⚡ Listo: todo al máximo. Expórtala y cárgala en el juego con «Importar desde archivo».'));
+      },
+    }, t('⚡ Poner todo al máximo')),
+  );
+  wrap.append(section(t('🧪 Para pruebas'), max));
   return wrap;
 }
 

@@ -49,4 +49,10 @@ export default {
   "⛔ El texto no es JSON válido: {error}": "⛔ Le texte n’est pas du JSON valide : {error}",
   "Aplicar el texto": "Appliquer le texte",
   "Editor de partidas · Encantos de Mi Tierrita": "Éditeur de sauvegardes · Encantos de Mi Tierrita",
+  "⚡ Todo al máximo": "⚡ Tout au maximum",
+  "Reemplaza la partida por una con todo al máximo, para probar el juego: todas las regiones y zonas completas con todo en nivel 100, investigaciones, objetivos e hitos; monedas, vendidos y producidos al tope; el álbum, las decoraciones, las mascotas, las medallas y los logros completos; todos los eventos y los de temporada abiertos y ganados, con sus estaciones en 50; los relojes en 0:00:00 y los avisos ya vistos. Se conserva tu configuración (música, instrumentos, volumen, viajes, minimizar o pausar).": "Remplace la partie par une où tout est au maximum, pour tester le jeu : toutes les régions et zones terminées avec tout au niveau 100, recherches, objectifs et paliers ; pièces, vendus et produits au plafond ; l’album, les décorations, les animaux, les médailles et les succès complets ; tous les événements et ceux de saison ouverts et gagnés, avec leurs stations au 50 ; les horloges à 0:00:00 et les avis déjà vus. Tes réglages sont conservés (musique, instruments, volume, trajets, réduire ou mettre en pause).",
+  "¿Reemplazar la partida abierta por una con todo al máximo? Lo que no hayas exportado se pierde.": "Remplacer la partie ouverte par une où tout est au maximum ? Ce qui n’a pas été exporté est perdu.",
+  "⚡ Listo: todo al máximo. Expórtala y cárgala en el juego con «Importar desde archivo».": "⚡ C’est fait : tout est au maximum. Exporte-la et charge-la dans le jeu avec « Importer depuis un fichier ».",
+  "⚡ Poner todo al máximo": "⚡ Tout mettre au maximum",
+  "🧪 Para pruebas": "🧪 Pour les tests",
 };

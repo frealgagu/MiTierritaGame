@@ -49,4 +49,10 @@ export default {
   "⛔ El texto no es JSON válido: {error}": "⛔ The text is not valid JSON: {error}",
   "Aplicar el texto": "Apply the text",
   "Editor de partidas · Encantos de Mi Tierrita": "Save editor · Encantos de Mi Tierrita",
+  "⚡ Todo al máximo": "⚡ Everything at its maximum",
+  "Reemplaza la partida por una con todo al máximo, para probar el juego: todas las regiones y zonas completas con todo en nivel 100, investigaciones, objetivos e hitos; monedas, vendidos y producidos al tope; el álbum, las decoraciones, las mascotas, las medallas y los logros completos; todos los eventos y los de temporada abiertos y ganados, con sus estaciones en 50; los relojes en 0:00:00 y los avisos ya vistos. Se conserva tu configuración (música, instrumentos, volumen, viajes, minimizar o pausar).": "Replaces the game with one where everything is at its maximum, to test the game: every region and zone complete with everything at level 100, research, goals and milestones; coins, sold and produced at their caps; the album, decorations, pets, medals and achievements complete; every event and season event open and won, with their stations at 50; clocks at 0:00:00 and every notice already seen. Your settings are kept (music, instruments, volume, trips, minimize or pause).",
+  "¿Reemplazar la partida abierta por una con todo al máximo? Lo que no hayas exportado se pierde.": "Replace the open game with one where everything is at its maximum? Anything not exported is lost.",
+  "⚡ Listo: todo al máximo. Expórtala y cárgala en el juego con «Importar desde archivo».": "⚡ Done: everything at its maximum. Export it and load it in the game with «Import from file».",
+  "⚡ Poner todo al máximo": "⚡ Put everything at its maximum",
+  "🧪 Para pruebas": "🧪 For testing",
 };

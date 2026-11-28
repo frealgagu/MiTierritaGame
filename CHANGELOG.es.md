@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## v6.0.0 — Instrumentos y límites
+- **⚡ Todo al máximo, en el editor de partidas:** una opción plegada al final de su pestaña 🛠️ Avanzado arma una partida con todo al tope para hacer pruebas (regiones, eventos, fiestas, álbum, logros…), conservando tu configuración.
+
 ## v5.21.2 — En la gruta del rey de la montaña
 - **🎃 Nueva música para Halloween:** en su plaza ahora suena «En la gruta del rey de la montaña» (Grieg, 1875) con fagot, clarinete, celesta, cuerdas en pizzicato y timbales, cada vez más fuerte, en lugar de «Cumbia de los disfraces».
 

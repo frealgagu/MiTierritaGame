@@ -1,5 +1,8 @@
 # Changelog
 
+## v6.0.0 — Instruments and limits
+- **⚡ Everything at its maximum, in the save editor:** a folded option at the end of its 🛠️ Advanced tab makes a game with everything at its top for testing (regions, events, fiestas, album, achievements…), keeping your settings.
+
 ## v5.21.2 — In the Hall of the Mountain King
 - **🎃 New music for Halloween:** its square now plays «In the Hall of the Mountain King» (Grieg, 1875) with bassoon, clarinet, celesta, pizzicato strings and timpani, growing louder each time round, in place of «Cumbia de los disfraces».
 
