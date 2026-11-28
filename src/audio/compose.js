@@ -4,6 +4,7 @@
 // Pure JS without Web Audio: testable in Node.
 import { createRng } from '../core/rng.js';
 import { midi, parseChord } from './songs.js';
+import { instrumentOf } from './instruments.js';
 
 const RELEASE = 0.03; // s damping time for a palm-muted string
 
@@ -11,22 +12,27 @@ const freqOf = (m) => 440 * 2 ** ((m - 69) / 12);
 
 // For MIDI export (v3.71, tools/music-export.mjs): if `events` is passed, every note and hit is
 // recorded with its voice (`buf.voice`). Gameplay skips this and sounds identical.
-const logNote = (buf, at, freq, dur, amp) => buf.events?.push({ voice: buf.voice, at: buf.strumAt ?? at, midi: 69 + 12 * Math.log2(freq / 440), dur, amp });
-const hit = (buf, at, dur, amp) => buf.events?.push({ voice: buf.voice, at, dur, amp, perc: true });
+// (v6.0.0) Whether the voice being written belongs to an instrument switched off (`buf.mute`, a set of ids from
+// audio/instruments.js): it is neither heard nor written to the MIDI.
+const silent = (buf) => Boolean(buf.mute?.size) && buf.mute.has(instrumentOf(buf.song.style, buf.voice));
+const logNote = (buf, at, freq, dur, amp) => !silent(buf) && buf.events?.push({ voice: buf.voice, at: buf.strumAt ?? at, midi: 69 + 12 * Math.log2(freq / 440), dur, amp });
+const hit = (buf, at, dur, amp) => !silent(buf) && buf.events?.push({ voice: buf.voice, at, dur, amp, perc: true });
 
 // Lowest MIDI note with that pitch class at or above `from`.
 const above = (pc, from) => from + ((pc - from) % 12 + 12) % 12;
 
-export function createSong(song, sr) {
+// mute: (v6.0.0) the instruments left out (a set of ids, audio/instruments.js).
+export function createSong(song, sr, mute = null) {
   const beat = 60 / song.bpm;
   const bar = Math.round(beat * (song.beats ?? 3) * sr);
   const length = bar * song.chords.length;
-  return { song, sr, beat, bar, length, left: new Float32Array(length), right: new Float32Array(length), rng: createRng(1907) };
+  return { song, sr, beat, bar, length, left: new Float32Array(length), right: new Float32Array(length), rng: createRng(1907), mute };
 }
 
 // Plucked string. at: seconds from start (tail wraps around to loop start seamlessly).
 // t60: decay time (s); bright: 0..1 brightness; pos: pluck position (0..0.5).
 function pluck(buf, at, freq, dur, { amp = 0.3, t60 = 1.5, bright = 0.5, pan = 0, pos = 0.2 } = {}) {
+  if (silent(buf)) return;
   logNote(buf, at, freq, dur, amp);
   const { sr, length, left, right, rng } = buf;
   const delay = sr / freq - 0.5; // two-point averaging filter adds half a sample of delay
@@ -78,6 +84,7 @@ function strum(buf, at, notes, dur, opts, up = false) {
 
 // Renders a procedural sample-by-sample voice (`fn(tSinceHit) -> sample`) at `at` with stereo pan.
 function add(buf, at, dur, pan, fn) {
+  if (silent(buf)) return;
   const { sr, length, left, right } = buf;
   const start = Math.round(at * sr);
   const len = Math.ceil(dur * sr);
@@ -741,8 +748,8 @@ function renderBambuco(buf, index) {
 }
 
 // Renders the entire piece at once (used in tests; gameplay builds bar by bar).
-export function renderSong(song, sr) {
-  const buf = createSong(song, sr);
+export function renderSong(song, sr, mute = null) {
+  const buf = createSong(song, sr, mute);
   for (let i = 0; i < song.chords.length; i++) renderBar(buf, i);
   normalize(buf);
   return buf;

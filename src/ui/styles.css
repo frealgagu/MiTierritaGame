@@ -802,6 +802,15 @@ body.event-mode .tracker, body.event-mode .legacy-chip { display: none !importan
 /* ⏸️ Pause or 🔽 Minimize events (v3.67.4; «🚪 Exit» until v5.19). */
 .option-row { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; align-items: center; gap: 8px; font-weight: 600; }
 .option-hint { margin: -2px 0 0 calc(1.6em + 8px); font-size: 0.85rem; color: var(--muted); }
+/* (v6.0.0) ⚙️ › 🎻 Instruments. */
+.instruments > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.instruments .option-hint { margin: 2px 0 6px; }
+.instrument-family { margin: 6px 0; }
+.instrument-family > b { display: block; font-size: 0.9rem; margin-bottom: 2px; }
+.instrument-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5em, 1fr)); gap: 2px 8px; }
+.instrument { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; min-width: 0; }
+.instrument span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.instruments [data-all-on] { margin-top: 4px; }
 .option-row select { min-width: 0; max-width: 62vw; font: inherit; font-weight: 500; color: var(--ink); background: var(--paper); border: 2px solid var(--paper-2); border-radius: 10px; padding: 4px 6px; }
 
 /* Inside the warehouse (v3.66): one row per product with current stock and unit price. */

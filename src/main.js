@@ -51,6 +51,8 @@ import { bindMore } from './ui/more.js';
 import { LANG, LANGS, saveLang, t } from './i18n/index.js';
 import { Sound } from './audio/Sound.js';
 import { Music } from './audio/Music.js';
+import { mutedOf } from './audio/instruments.js';
+import { mountInstruments } from './ui/InstrumentsBox.js';
 import { playGrandFinale } from './ui/GrandFinale.js';
 import { checkFinaleLogro, finaleButtonShown, finaleDue } from './sim/finale.js';
 import { FinaleInfo } from './ui/finaleInfo.js';
@@ -119,6 +121,9 @@ async function start() {
   sound.setVolume(settings.soundVolume / 100);
   const music = new Music(settings.musicVolume > 0);
   music.setVolume(settings.musicVolume / 100);
+  // (v6.0.0) Instruments switched off in ⚙️ › 🎻 Instruments.
+  music.mute = mutedOf(settings);
+  mountInstruments(document.getElementById('instruments-box'), settings, () => music.setMuted(mutedOf(settings)));
   // Soft click on every UI button.
   document.addEventListener('click', (e) => {
     if (e.target.closest('button')) sound.click();
@@ -465,6 +470,7 @@ async function start() {
     playGrandFinale({
       t,
       volume: settings.musicVolume / 100,
+      mute: mutedOf(settings),
       beforeMusic: () => music.setEnabled(false),
       afterMusic: () => music.setEnabled(settings.musicVolume > 0),
       onClose: () => {

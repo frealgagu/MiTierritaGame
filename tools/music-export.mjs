@@ -12,7 +12,8 @@ import { GRAN_FINAL, SONGS as REGION_SONGS } from '../src/audio/songs.js';
 import { REGIONS_BY_ID } from '../src/data/regions.js';
 import { createSong, renderBar } from '../src/audio/compose.js';
 import { createRng } from '../src/core/rng.js';
-import { writeMidi, writeWav } from './midi.mjs';
+import { writeWav } from './midi.mjs';
+import { extended, songMidi } from '../src/audio/midi.js';
 
 const OUT = process.argv[2] ?? new URL('../web/musica', import.meta.url).pathname;
 const SR = 44100;
@@ -33,56 +34,6 @@ export const PUBLIC = ORDER.filter((id) => !REGIONS_BY_ID[id]?.hidden);
 export const SPOILERS = ['sanandres', 'granfinal'];
 const slug = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const fileOf = (region) => `${ORDER.indexOf(region) + 1}-${slug(SONGS[region].name)}`;
-
-// Each voice in compose.js: track name, General MIDI program, and if percussion, the channel 10 note.
-const MELODY = { granfinal: ['Clarinete', 71], bambuco: ['Bandola', 25], cumbia: ['Gaita', 73], torbellino: ['Requinto', 25], joropo: ['Arpa llanera', 46], chirimia: ['Clarinete', 71], amazonica: ['Guitarra eléctrica', 27], sanjuanero: ['Bandola', 25], pasillo: ['Bandola', 25], danza: ['Bandola', 25], calipso: ['Tambor metálico', 114], villancico: ['Flauta', 73], sonsureno: ['Quena', 75], vallenato: ['Acordeón', 21], macabro: ['Clarinete', 71] };
-function voiceOf(style, voice, ev) {
-  switch (voice) {
-    case 'melody': return { name: MELODY[style][0], program: MELODY[style][1] };
-    case 'second': return { name: 'Clarinete 2', program: 71 };
-    case 'harp': return { name: 'Arpa llanera', program: 46 };
-    case 'fanfare': return { name: 'Bombardino 2', program: 58 };
-    case 'steel': return { name: 'Tambor metálico', program: 114 };
-    case 'gaita': return { name: 'Gaita', program: 73 };
-    case 'bass': return style === 'macabro' ? { name: 'Contrabajo en pizzicato', program: 45 } : style === 'chirimia' || style === 'granfinal' ? { name: 'Bombardino', program: 58 } : style === 'amazonica' ? { name: 'Bajo', program: 33 } : { name: 'Bajo', program: 32 };
-    case 'guitar': return { name: 'Guitarra', program: 24 };
-    case 'pizz': return { name: 'Cuerdas en pizzicato', program: 45 };
-    case 'bassoon': return { name: 'Fagot', program: 70 };
-    case 'bells': return { name: 'Celesta', program: 8 };
-    case 'timpani': return { name: 'Timbales', perc: 41 };
-    case 'tiple': return { name: 'Tiple', program: 25 };
-    case 'cuatro': return { name: 'Cuatro', program: 24 };
-    case 'keys': return { name: 'Teclado', program: 4 };
-    case 'guacharaca': return { name: 'Guacharaca', perc: ev.dur > 0.25 * ev.beat ? 74 : 73 };
-    case 'llamador': return { name: 'Llamador', perc: 64 };
-    case 'tambora': return { name: 'Tambora', perc: style === 'chirimia' ? 36 : 41 };
-    case 'alegre': return { name: 'Tambor alegre', perc: 63 };
-    case 'chucho': return { name: 'Chucho', perc: 70 };
-    case 'maracas': return { name: 'Maracas', perc: 70 };
-    case 'pandereta': return { name: 'Pandereta', perc: 54 };
-    case 'bombo': return { name: 'Bombo', perc: 36 };
-    case 'caja': return { name: 'Caja vallenata', perc: 60 };
-    case 'chords': return { name: 'Acordeón (bajos)', program: 21 };
-    case 'charango': return { name: 'Charango', program: 25 };
-    case 'carrasca': return { name: 'Carrasca', perc: 73 };
-    case 'snare': return { name: 'Redoblante', perc: 38 };
-    case 'cymbal': return { name: 'Platillos', perc: 49 };
-    case 'manguareLow': return { name: 'Manguaré', perc: 77 };
-    case 'manguareHigh':
-    case 'manguareRoll': return { name: 'Manguaré', perc: 76 };
-    case 'bongoHigh': return { name: 'Bongó', perc: 60 };
-    case 'bongoLow': return { name: 'Bongó', perc: 61 };
-    default: throw new Error(`voice without a track: ${voice}`);
-  }
-}
-
-// The piece repeated `loops` times and, at the end, one bar of the opening chord (no melody), with room
-// for the tail to ring out without looping back to the start.
-function extended(song, loops) {
-  const chords = [...Array(loops)].flatMap(() => song.chords).concat(song.chords[0]);
-  const melody = [...Array(loops)].flatMap(() => song.chords.map((_, i) => song.melody[i] ?? [])).concat([[]]);
-  return { ...song, chords, melody };
-}
 
 function render(song, events) {
   const buf = createSong(song, SR);
@@ -142,49 +93,8 @@ function encode(region, mixed, peakDb, out) {
     out]);
 }
 
-// The MIDI: one loop plus final chord. Notes quantize to a 1/24-beat grid (removes the slight «swing»
-// used in game playback) and repeated strings on the same beat are deduplicated.
-function midiFile(region) {
-  const song = SONGS[region];
-  const style = song.style ?? 'bambuco';
-  const events = [];
-  const buf = render(extended(song, 1), events);
-  const ppq = 480;
-  const q = ppq / 24;
-  const toTick = (s) => Math.round((s / buf.beat) * ppq / q) * q;
-  const tracks = new Map();
-  let nextChannel = 0;
-  const maxAmp = {};
-  for (const e of events) maxAmp[e.voice] = Math.max(maxAmp[e.voice] ?? 0, e.amp);
-  for (const e of events) {
-    const v = voiceOf(style, e.voice, { ...e, beat: buf.beat });
-    const key = v.name;
-    if (!tracks.has(key)) {
-      let channel = 9;
-      if (!v.perc) {
-        if (nextChannel === 9) nextChannel++;
-        channel = nextChannel++;
-      }
-      tracks.set(key, { name: v.name, channel, program: v.program ?? 0, notes: [], seen: new Map() });
-    }
-    const t = tracks.get(key);
-    const tick = toTick(e.at);
-    const note = v.perc ?? Math.round(e.midi);
-    const dur = Math.max(q, toTick(e.at + e.dur) - tick);
-    const vel = Math.max(1, Math.min(127, Math.round(40 + (87 * e.amp) / maxAmp[e.voice])));
-    const id = `${tick}:${note}`;
-    const prev = t.seen.get(id);
-    if (prev) {
-      prev.vel = Math.max(prev.vel, vel);
-      prev.dur = Math.max(prev.dur, dur);
-      continue;
-    }
-    const n = { tick, dur: v.perc ? q * 2 : dur, note, vel };
-    t.seen.set(id, n);
-    t.notes.push(n);
-  }
-  return writeMidi({ ppq, tempo: song.bpm, timeSig: [song.beats ?? 3, 4], tracks: [...tracks.values()] });
-}
+// (v6.0.0) The MIDI (one loop plus its final chord) is made by src/audio/midi.js, as on the music page.
+const midiFile = (region) => Buffer.from(songMidi(SONGS[region]));
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   mkdirSync(OUT, { recursive: true });

@@ -2,6 +2,8 @@
 
 ## v6.0.0 — Instruments et limites
 - **⚡ Tout au maximum, dans l’éditeur de parties :** une option repliée à la fin de son onglet 🛠️ Avancé crée une partie où tout est au plafond pour faire des tests (régions, événements, fêtes, album, succès…), en gardant tes réglages.
+- **🎻 Coupe des instruments :** ⚙️ propose la liste des 36 instruments de la musique ; coupe ceux que tu ne veux pas entendre (le tiple, la basse, même la mélodie) et ils se taisent dans tous les morceaux à la fois.
+- **🎛️ Ta propre version sur la page de musique :** chaque morceau peut être écouté et téléchargé en WAV ou en MIDI sans les instruments que tu coupes, fait dans ton navigateur comme dans le jeu.
 
 ## v5.21.2 — Dans l’antre du roi de la montagne
 - **🎃 Nouvelle musique pour Halloween :** sur sa place joue désormais « Dans l’antre du roi de la montagne » (Grieg, 1875) avec basson, clarinette, célesta, cordes en pizzicato et timbales, de plus en plus fort, à la place de « Cumbia des déguisements ».

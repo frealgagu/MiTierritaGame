@@ -2,7 +2,8 @@
 // region by region, each with their own accent (data/finale.js), over a piece of music made only for it
 // (GRAN_FINAL in audio/songs.js). Self-contained: brings its own styles and music player, so it also runs
 // outside the game (tools/finale-artifact.js).
-//   playGrandFinale({ t, onClose, volume, beforeMusic, afterMusic })
+//   playGrandFinale({ t, onClose, volume, mute, beforeMusic, afterMusic })
+//     mute: (v6.0.0) the instruments switched off in ⚙️ (a set of ids);
 //     t: translator for texts (identity by default); volume: 0..1 music volume;
 //     beforeMusic / afterMusic: called to quiet the game's own music and bring it back.
 // Tap a keeper: what they say. Tap elsewhere: next keeper. Flipped ⏩: previous region. ⏩: next region. ✕: close.
@@ -123,7 +124,7 @@ async function portraits(zones, renderer, onFace, stopped) {
 
 // The finale's own music: rendered bar by bar without blocking, then looped.
 // `player` is filled right away ({ ctx, gain }), so closing never waits for the song to be rendered.
-async function startMusic(volume, player) {
+async function startMusic(volume, player, mute = null) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || volume <= 0) return player;
   const ctx = new AC();
@@ -132,7 +133,7 @@ async function startMusic(volume, player) {
   gain.gain.value = 0;
   gain.connect(ctx.destination);
   Object.assign(player, { ctx, gain });
-  const buf = createSong(GRAN_FINAL, RATE);
+  const buf = createSong(GRAN_FINAL, RATE, mute);
   for (let i = 0; i < GRAN_FINAL.chords.length; i++) {
     renderBar(buf, i);
     await new Promise((r) => setTimeout(r, 0));
@@ -326,7 +327,7 @@ export const finaleRegions = () => REGIONS.filter((r) => !r.hidden).map((r) => (
 // How long a keeper's line stays up: long enough to read it.
 const readTime = (text) => Math.max(2600, 900 + text.length * 48);
 
-export async function playGrandFinale({ t = (s) => s, onClose = () => {}, volume = 0.8, beforeMusic, afterMusic, renderer } = {}) {
+export async function playGrandFinale({ t = (s) => s, onClose = () => {}, volume = 0.8, mute = null, beforeMusic, afterMusic, renderer } = {}) {
   if (!document.getElementById('gf-style')) {
     const style = document.createElement('style');
     style.id = 'gf-style';
@@ -353,7 +354,7 @@ export async function playGrandFinale({ t = (s) => s, onClose = () => {}, volume
 
   beforeMusic?.();
   const music = { stopped: false };
-  startMusic(volume, music);
+  startMusic(volume, music, mute);
 
   // Steps: one per keeper, then the closing crowd and the map.
   let scene = -1;

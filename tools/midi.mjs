@@ -2,67 +2,10 @@
 // tools/sfx-export.mjs.
 //   writeMidi({ ppq, tempo, timeSig: [num, den], tracks: [{ name, channel, program, notes: [{ tick, dur, note, vel }] }] })
 // returns a Buffer with the .mid file. Channel 9 is percussion (General MIDI), no program change.
+import { writeMidi as writeMidiBytes } from '../src/audio/midi.js';
 
-const vlq = (n) => {
-  const out = [n & 0x7f];
-  while ((n >>= 7)) out.unshift((n & 0x7f) | 0x80);
-  return out;
-};
-const text = (s) => [...Buffer.from(s, 'utf8')];
-const chunk = (id, bytes) => {
-  const head = Buffer.alloc(8);
-  head.write(id, 0, 'ascii');
-  head.writeUInt32BE(bytes.length, 4);
-  return Buffer.concat([head, Buffer.from(bytes)]);
-};
-
-// Track events, already with delta time. Overlapping identical notes are cut where the next
-// one begins, and at the same instant note-offs come before note-ons.
-function trackBytes(events) {
-  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
-  const bytes = [];
-  let last = 0;
-  for (const e of events) {
-    bytes.push(...vlq(e.tick - last), ...e.data);
-    last = e.tick;
-  }
-  bytes.push(0, 0xff, 0x2f, 0);
-  return bytes;
-}
-
-export function writeMidi({ ppq = 480, tempo = 120, timeSig = [4, 4], tracks }) {
-  const header = Buffer.alloc(6);
-  header.writeUInt16BE(1, 0);
-  header.writeUInt16BE(tracks.length + 1, 2);
-  header.writeUInt16BE(ppq, 4);
-  const usPerBeat = Math.round(60e6 / tempo);
-  const meta = [
-    { tick: 0, order: 0, data: [0xff, 0x51, 3, (usPerBeat >> 16) & 0xff, (usPerBeat >> 8) & 0xff, usPerBeat & 0xff] },
-    { tick: 0, order: 0, data: [0xff, 0x58, 4, timeSig[0], Math.log2(timeSig[1]), 24, 8] },
-  ];
-  const chunks = [chunk('MThd', [...header]), chunk('MTrk', trackBytes(meta))];
-  for (const t of tracks) {
-    const ch = t.channel;
-    const name = text(t.name);
-    const events = [{ tick: 0, order: 0, data: [0xff, 0x03, ...vlq(name.length), ...name] }];
-    if (ch !== 9) events.push({ tick: 0, order: 0, data: [0xc0 | ch, t.program] });
-    const notes = [...t.notes].sort((a, b) => a.tick - b.tick);
-    // Each note ends before the same pitch sounds again (otherwise players would cut it off early).
-    const nextOn = new Map();
-    for (let i = notes.length - 1; i >= 0; i--) {
-      const n = notes[i];
-      const next = nextOn.get(n.note);
-      if (next !== undefined && n.tick + n.dur > next) n.dur = Math.max(1, next - n.tick);
-      nextOn.set(n.note, n.tick);
-    }
-    for (const n of notes) {
-      events.push({ tick: n.tick, order: 2, data: [0x90 | ch, n.note, n.vel] });
-      events.push({ tick: n.tick + n.dur, order: 1, data: [0x80 | ch, n.note, 0] });
-    }
-    chunks.push(chunk('MTrk', trackBytes(events)));
-  }
-  return Buffer.concat(chunks);
-}
+// (v6.0.0) The writer itself lives in src/audio/midi.js (the music page uses it in the browser); here as a Buffer.
+export const writeMidi = (options) => Buffer.from(writeMidiBytes(options));
 
 // A 32-bit floating-point stereo WAV (to pipe into ffmpeg losslessly).
 export function writeWav(left, right, sr) {

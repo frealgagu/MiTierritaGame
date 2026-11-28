@@ -15,6 +15,7 @@ export class Music {
     this.enabled = enabled;
     this.volume = 1; // slider value (v3.66), from 0 to 1
     this.region = region;
+    this.mute = new Set(); // (v6.0.0) instruments switched off (audio/instruments.js)
     this.ctx = null;
     this.source = null;
     this.buffers = {};
@@ -61,7 +62,7 @@ export class Music {
   async build(region) {
     if (this.buffers[region]) return this.buffers[region];
     const song = SONGS[region] ?? SONGS.cafetero;
-    const buf = createSong(song, RATE);
+    const buf = createSong(song, RATE, this.mute);
     for (let i = 0; i < song.chords.length; i++) {
       renderBar(buf, i);
       await new Promise((r) => setTimeout(r, 0));
@@ -88,6 +89,32 @@ export class Music {
     this.source.loop = true;
     this.source.connect(this.input);
     this.source.start();
+    this.startedAt = ctx.currentTime;
+  }
+
+  // (v6.0.0) Switches instruments off or on (a set of ids): the piece is synthesized again and, if it is playing,
+  // picks up where it was without them.
+  async setMuted(mute) {
+    const key = [...mute].sort().join();
+    if (key === [...this.mute].sort().join()) return;
+    this.mute = new Set(mute);
+    this.buffers = {};
+    const old = this.source;
+    if (!old || this.building) return;
+    this.building = true;
+    const audio = await this.build(this.region);
+    this.building = false;
+    if (this.source !== old) return;
+    const ctx = this.ctx;
+    const at = (ctx.currentTime - this.startedAt) % audio.duration;
+    const next = ctx.createBufferSource();
+    next.buffer = audio;
+    next.loop = true;
+    next.connect(this.input);
+    next.start(0, at);
+    this.startedAt = ctx.currentTime - at;
+    old.stop();
+    this.source = next;
   }
 
   // Crossfade to the new region piece when switching regions.
