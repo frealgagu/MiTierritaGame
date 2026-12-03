@@ -62,10 +62,14 @@ Done: `render3d/movers.js` (belts and crates, chivas and tractomulas, TransMilen
 zone's sign and keeper, rain, fiesta decor and particles). Left: boats and whales, kites, the Christmas manger and
 the kings, the año viejo, the procession and the silleta, event art.
 
-## Phase 5 — Interaction
+## Phase 5 — Interaction (done)
 
 Tapping stations and signs, labels and status icons, guide arrows, framing a station, event boards and the fiesta
 plaza, the zone map transitions.
+
+Done: status icons (`render/status.js`), exit and plaza signs, framing on select, the keeper and route vehicles to
+tap; with the rest of phase 4 (fiesta figures, kites, boats and whales). Each event's own art (render/EventArt.js,
+2,000 lines of drawings) moves to phase 8; on event boards the pest still shows as the station's status icon.
 
 ## Phase 6 — Phones
 
@@ -78,7 +82,7 @@ geometry, levels of detail, battery; three.js adds about 170 KB gzipped. Measure
 
 ## Phase 8 — More detail (later)
 
-Once every zone has its 3D view: richer models and materials (textures, more parts per building, animated
+Once every zone has its 3D view: each event's art on its board, richer models and materials (textures, more parts per building, animated
 workers), better water and sky, closer to the 2D art's level of detail.
 
 ## Decisions (the owner, 3 December 2026)

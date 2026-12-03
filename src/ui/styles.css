@@ -68,6 +68,7 @@ html, body {
 .tag3d.on { background: #2e8b57; border-color: #fff; }
 .tag3d.sign3d { pointer-events: none; background: rgba(122, 75, 42, 0.9); }
 .tag3d.route3d { background: rgba(46, 111, 168, 0.88); }
+.status3d { position: absolute; left: 0; top: 0; pointer-events: none; font: 18px/1 'MiTierrita Icons', system-ui, sans-serif; background: rgba(255, 248, 236, 0.92); border-radius: 999px; padding: 3px 5px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
 
 button { font: inherit; color: inherit; cursor: pointer; }
 

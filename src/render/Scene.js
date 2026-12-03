@@ -25,12 +25,10 @@ import { DISPATCH, STATIONS_BY_ID } from '../data/stations.js';
 import { PRODUCTS } from '../data/products.js';
 import { BELT_LEVEL, dispatchCapacity, hasBelt, milestoneBoost } from '../sim/rules.js';
 import { ROAD_POS, zoneOf } from '../sim/chain.js';
-import { normalDest, slowConsumers, warehouseCap } from '../sim/transport.js';
-import { alerts } from '../sim/alerts.js';
+import { normalDest, warehouseCap } from '../sim/transport.js';
 import { dispatchMult, jeepCount } from '../sim/modifiers.js';
 import { jeepsOf, sellableStock } from '../sim/dispatch.js';
-import { clockOf, resting } from '../sim/calendar.js';
-import { eventPenalty } from '../sim/events.js';
+import { clockOf } from '../sim/calendar.js';
 import { EVENTS_BY_ID } from '../data/events.js';
 import { quoteUnlock } from '../sim/upgrades.js';
 import { ROUTES, ROUTES_BY_ID } from '../data/routes.js';
@@ -40,6 +38,9 @@ import { DayNight } from './DayNight.js';
 import { FiestaDecor } from './Fiesta.js';
 import { Weather } from './Weather.js';
 import { t } from '../i18n/index.js';
+import { statusIcon } from './status.js';
+
+export { statusIcon };
 
 
 // Label height (px) above each building type.
@@ -774,24 +775,6 @@ export class Scene {
   }
 }
 
-// Status icon over station: ⛔ yard full, ⏸️ waiting input, ↪ diverting to warehouse.
-// Only for persistent faults (see alerts.js): brief balanced waits aren't flagged.
-export function statusIcon(state, id) {
-  const st = state.stations[id];
-  // Stopped by the player (v5.14): shown day and night, it is a choice and not a fault.
-  if (st?.stopped) return '⏹️';
-  if (!st || resting(state)) return null; // at night all stations rest: nothing to warn
-  // On event board, pest icon over afflicted station until controlled (v2.0).
-  if (state.event && eventPenalty(state, id) < 0.999) return EVENTS_BY_ID[state.event.id].icon;
-  const a = alerts(st);
-  // Full Compostera means spare compost (healthy): never flagged as warning.
-  if (STATIONS_BY_ID[id].side && a.blocked) return null;
-  // Full yard caused by lagging downstream: diverting, so downstream needs upgrading.
-  if (a.blocked) return a.waiting === 'mules' && slowConsumers(state, id).length ? '↪' : '⛔';
-  if (a.starved) return '⏸️';
-  if (a.diverting) return '↪';
-  return null;
-}
 
 // Soft radial glow sprite for lights, lamps, and fireflies.
 function createGlowTexture() {

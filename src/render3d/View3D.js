@@ -17,13 +17,14 @@ import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
 import { buildingModel } from './buildings.js';
-import { FiestaDecor3D, Rain, Wanderers, busModel, chivaModel, personModel, placeOn, rainAt, signModel } from './movers.js';
+import { FiestaDecor3D, Rain, Sea, Wanderers, busModel, chivaModel, personModel, placeOn, rainAt, signModel } from './movers.js';
 import { ROUTES } from '../data/routes.js';
 import { REGIONS_BY_ID, REGION_OF_ZONE } from '../data/regions.js';
 import { routeActive, routeCapacity, tripTimeOf } from '../sim/routes.js';
 import { hasBelt } from '../sim/rules.js';
 import { decorOn, today } from '../sim/fiestas.js';
 import { KEEPER_SPOT, ZONE_SIGN } from '../render/tileMap.js';
+import { statusIcon } from '../render/status.js';
 import { BULB, plants } from './nature.js';
 import { decorSpots, fieldModel, themeOf } from './themes.js';
 
@@ -233,7 +234,12 @@ export class View3D {
     label.className = 'tag3d';
     label.addEventListener('click', () => this.onSelect(id));
     this.labels.append(label);
-    this.stations[id] = { make, x, z, w, d, kind, label, model: null, built: null, center: new THREE.Vector3(x + w / 2, 0, z + d / 2) };
+    // (Phase 5) The station's status icon (stopped, a pest, full yard, short of input), shown even from far away.
+    const status = document.createElement('div');
+    status.className = 'status3d';
+    status.hidden = true;
+    this.labels.append(status);
+    this.stations[id] = { make, x, z, w, d, kind, label, status, model: null, built: null, center: new THREE.Vector3(x + w / 2, 0, z + d / 2) };
     this.refresh(id);
   }
 
@@ -268,7 +274,11 @@ export class View3D {
   select(id) {
     this.selected = id;
     for (const [sid, v] of Object.entries(this.stations)) v.label.classList.toggle('on', sid === id);
-    if (id && this.stations[id]) this.cam.goal.target.copy(this.stations[id].center);
+    // Frame the station: centered, and close enough to see it (never farther than the player had it).
+    if (id && this.stations[id]) {
+      this.cam.goal.target.copy(this.stations[id].center);
+      this.cam.goal.distance = Math.min(this.cam.goal.distance, 16);
+    }
   }
 
   setGuide(id) {
@@ -346,6 +356,24 @@ export class View3D {
     this.signLabel.className = 'tag3d sign3d';
     this.signLabel.textContent = `${zone.icon ?? ''} ${zone.name}${region ? ` · ${region.icon} ${region.name}` : ''}`;
     this.labels.append(this.signLabel);
+    // The exit sign by the road out, and the plaza's own sign (Vélez's church).
+    this.signs = [];
+    const woodSign = (text, x, z) => {
+      const model = signModel();
+      model.scale.setScalar(0.7);
+      model.position.set(x, 0, z);
+      this.scene.add(model);
+      const el = document.createElement('div');
+      el.className = 'tag3d sign3d';
+      el.textContent = text;
+      this.labels.append(el);
+      this.signs.push({ el, at: new THREE.Vector3(x, 0.9, z) });
+    };
+    if (zone.exitSign) {
+      const [ex, ez] = zone.exitSign;
+      woodSign(zone.exitText ?? t('Al pueblo ➜'), jeepsOf(this.game.state, zone.id).length > 1 ? ex - 2.1 : ex, ez);
+    }
+    if (zone.plaza?.sign) woodSign(zone.plaza.sign.text, zone.plaza.sign.at[0], zone.plaza.sign.at[1]);
     this.keeper = personModel(0x2e6fa8, 0xc68642);
     this.keeper.scale.setScalar(1.5);
     this.keeper.position.set(KEEPER_SPOT[0] + sx, 0, KEEPER_SPOT[1] + sy);
@@ -384,6 +412,7 @@ export class View3D {
     homes.push({ kind: 'dog', x: wh.x - 0.5, z: wh.y + wh.h + 0.5, reach: 3 });
     this.wanderers = new Wanderers(this.scene, homes.filter((h) => walkable(h.x, h.z) || h.kind === 'person'), walkable, createRng(zone.seed + 7));
     this.rain = new Rain(this.scene);
+    this.sea = new Sea(this.scene, zone.sea);
     this.fiesta = new FiestaDecor3D(this.scene, this);
   }
 
@@ -535,6 +564,7 @@ export class View3D {
     this.rain.update(dt, state.event || this.zone.season ? 0 : rainAt(clockOf(state)), this.cam.now.target, 14);
     if (this.refreshIn === 0.5) this.fiesta.sync(this.zone.decor ? new Set(this.zone.decor) : decorOn(today()));
     this.fiesta.update(dt, this.day);
+    this.sea.update(this.time);
     this.light();
     const g = this.guideId && this.stations[this.guideId];
     this.guide.visible = Boolean(g);
@@ -556,6 +586,14 @@ export class View3D {
     const near = this.cam.now.distance < 24;
     put(this.signLabel, (this.signAt ??= new THREE.Vector3(ZONE_SIGN[0] + (this.zone.signShift?.[0] ?? 0), 1.2, ZONE_SIGN[1] + (this.zone.signShift?.[1] ?? 0))), near);
     for (const rv of this.routes) put(rv.label, rv.sign, rv.active);
+    for (const sg of this.signs) put(sg.el, sg.at, near);
+    // Status icons above the stations.
+    const state0 = this.game.state;
+    for (const [id, v] of Object.entries(this.stations)) {
+      const icon = v.built && id !== 'dispatch' ? statusIcon(state0, id) : null;
+      if (icon && v.status.textContent !== icon) v.status.textContent = icon;
+      put(v.status, (v.statusAt ??= v.center.clone().setY(v.kind === 'farm' ? 1.9 : 3.3)), Boolean(icon));
+    }
     const state = this.game.state;
     // From far away over a big zone (Bogotá's) only the selected and the guided station keep their label.
     const far = this.N > 26 && this.cam.now.distance > 32;

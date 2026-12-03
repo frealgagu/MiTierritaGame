@@ -74,6 +74,42 @@ export function signModel() {
   return g;
 }
 
+// --- The sea beyond the coast (Buenaventura): boats rocking and whales breaching, at the 2D map's spots ---
+export class Sea {
+  constructor(scene, sea) {
+    this.items = [];
+    for (const [x, z] of sea?.boats ?? []) {
+      const boat = new THREE.Group();
+      boat.add(at(box(0.9, 0.18, 0.35, tint(0xd23a4a)), 0, 0, 0));
+      boat.add(at(box(0.3, 0.25, 0.25, MATS.wall), -0.1, 0.2, 0));
+      boat.position.set(x, -0.25, z);
+      scene.add(boat);
+      this.items.push({ obj: boat, kind: 'boat', phase: x + z });
+    }
+    for (const [x, z] of sea?.whales ?? []) {
+      const whale = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 6), tint(0x37474f));
+      whale.scale.set(2.2, 0.7, 0.9);
+      whale.position.set(x, -1, z);
+      scene.add(whale);
+      this.items.push({ obj: whale, kind: 'whale', phase: x * 3 + z });
+    }
+  }
+
+  update(time) {
+    for (const it of this.items) {
+      if (it.kind === 'boat') {
+        it.obj.position.y = -0.22 + Math.sin(time * 1.5 + it.phase) * 0.04;
+        it.obj.rotation.x = Math.sin(time * 1.2 + it.phase) * 0.08;
+      } else {
+        // Up for a breath every ~20 s, then back down.
+        const c = ((time + it.phase * 3) % 20) / 20;
+        it.obj.position.y = c < 0.15 ? -0.6 + Math.sin((c / 0.15) * Math.PI) * 0.75 : -1;
+        it.obj.rotation.z = c < 0.15 ? Math.cos((c / 0.15) * Math.PI) * 0.4 : 0;
+      }
+    }
+  }
+}
+
 // --- Moving along a path, facing where it goes ---
 export function placeOn(obj, p, reverse = false) {
   obj.position.set(p.gx, 0, p.gy);
@@ -272,6 +308,64 @@ export class FiestaDecor3D {
       this.glow.push(star);
       this.group.add(at(new THREE.Mesh(new THREE.OctahedronGeometry(0.18), star), wh.x - 1, 3.1, wh.y + wh.h + 1));
     }
+    // Figures by the warehouse: the manger (and the kings on 6 January), the año viejo, the procession, the silleta.
+    const wh = zone.warehouse;
+    const spot = (dx, dz) => [wh.x + dx, wh.y + wh.h + dz];
+    if (decor.has('manger')) {
+      const [x, z] = spot(0.6, 1.2);
+      const shed = new THREE.Group();
+      for (const px of [-0.4, 0.4]) shed.add(at(box(0.05, 0.6, 0.05, MATS.wood), px, 0.3, -0.25));
+      shed.add(at(box(1, 0.06, 0.7, tint(0xc9a86a)), 0, 0.62, 0));
+      shed.add(at(box(0.25, 0.08, 0.15, MATS.woodLight), 0, 0.05, 0));
+      shed.add(at(personModel(0x1e88e5, 0xffe0b2), -0.25, 0, 0.05));
+      shed.add(at(personModel(0x8d6e63, 0xffe0b2), 0.25, 0, 0.05));
+      shed.position.set(x, 0, z);
+      this.group.add(shed);
+      if (decor.has('kings')) [0xc62828, 0x2e7d32, 0x6a1b9a].forEach((c, k) => {
+        const king = personModel(c, 0xc68642);
+        king.add(at(box(0.11, 0.05, 0.11, tint(0xfdd835)), 0, 0.52, 0));
+        king.position.set(x + 0.8 + k * 0.25, 0, z + 0.4);
+        this.group.add(king);
+      });
+    }
+    if (decor.has('old_year')) {
+      const [x, z] = spot(-0.8, 0.4);
+      const doll = personModel(0x1565c0, 0xefebe9);
+      doll.add(at(box(0.25, 0.04, 0.25, tint(0xe6c463)), 0, 0.52, 0));
+      doll.position.set(x, 0.1, z);
+      this.group.add(doll, at(box(0.3, 0.1, 0.3, MATS.wood), x, 0.05, z));
+    }
+    if (decor.has('procession')) {
+      const [x, z] = spot(1.6, 0.8);
+      const paso = new THREE.Group();
+      paso.add(at(box(0.8, 0.08, 0.5, tint(0xc9a227)), 0, 0.4, 0));
+      for (const px of [-0.3, -0.1, 0.1, 0.3]) paso.add(at(personModel(0x37474f, 0xffe0b2), px, 0, 0.3));
+      paso.add(at(personModel(0x4a148c, 0xd7a77a), 0, 0.44, 0));
+      [-0.9, -1.3].forEach((dx) => paso.add(at(new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.45, 6), tint(0x6a1b9a)), dx, 0.22, 0.1)));
+      paso.position.set(x, 0, z);
+      this.group.add(paso);
+    }
+    if (decor.has('silleta')) {
+      const [x, z] = spot(1.4, 0.6);
+      const man = personModel(0xfafafa, 0xd7a77a);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 12), tint(0xe91e63));
+      disc.rotation.x = Math.PI / 2;
+      man.add(at(disc, -0.12, 0.45, 0));
+      man.position.set(x, 0, z);
+      this.group.add(man);
+    }
+    // Kites high over the zone, by day (August).
+    this.kites = [];
+    if (decor.has('kites')) {
+      const N = zone.size;
+      for (let k = 0; k < 4; k++) {
+        const kite = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), tint(BULBS[k]));
+        kite.scale.set(1, 1.3, 0.15);
+        const base = new THREE.Vector3(N * (0.2 + k * 0.2), 9 + (k % 2) * 2, N * (0.3 + (k % 3) * 0.2));
+        this.group.add(kite);
+        this.kites.push({ kite, base, phase: k * 1.7 });
+      }
+    }
     // Particles: fireworks at night; confetti, talc, hearts and notes over the paths; kites by day.
     this.parts = [];
     if (!this.points) {
@@ -288,6 +382,12 @@ export class FiestaDecor3D {
 
   update(dt, day) {
     for (const m of this.glow) m.emissiveIntensity = day < 0.5 ? 1.2 : 0;
+    this.time = (this.time ?? 0) + dt;
+    for (const k of this.kites ?? []) {
+      k.kite.visible = day >= 0.5;
+      k.kite.position.set(k.base.x + Math.sin(this.time * 0.8 + k.phase) * 0.8, k.base.y + Math.sin(this.time * 1.3 + k.phase) * 0.4, k.base.z);
+      k.kite.rotation.z = Math.sin(this.time * 1.1 + k.phase) * 0.3;
+    }
     if (!this.points) return;
     const k = this.kinds;
     const v = this.view;
