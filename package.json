@@ -13,6 +13,7 @@
     "test": "node --test",
     "build:artifact": "vite build && node tools/artifact-page.mjs",
     "balance": "node tools/balance-sim.js",
+    "check:3d": "node tools/check-3d.mjs",
     "android:sync": "vite build && cap sync android",
     "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
   },

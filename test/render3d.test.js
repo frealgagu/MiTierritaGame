@@ -201,3 +201,37 @@ test('the Eje Cafetero, Santander, Boyacá and Cundinamarca rise and sink round 
   const { x, z, h } = crater.spec.crater;
   assert.ok(crater.at(x + crater.spec.crater.r * 0.9, z) > crater.at(x, z) + h * 0.4, 'Guatavita: a rim round a sunken lagoon');
 });
+
+test('in 3D every station stands on level ground, and the signs, the keeper and the routes\' signs stand clear of them (v7.0.0)', async () => {
+  const { groundOf } = await import('../src/render3d/ground.js');
+  const { ZONE_SIGN, KEEPER_SPOT } = await import('../src/render/tileMap.js');
+  const { pointAt } = await import('../src/core/path.js');
+  for (const zone of ZONE_LIST) {
+    const N = zone.size;
+    const tiles = buildTileMap(zone);
+    const { groundY } = groundOf(zone, tiles);
+    const boxes = [['farm', zone.farm.x, zone.farm.y, zone.farm.w, zone.farm.h], ['warehouse', zone.warehouse.x, zone.warehouse.y, zone.warehouse.w, zone.warehouse.h], ...(zone.plots ?? []).map((p) => [p.stationId, p.x, p.y, 3, 3])];
+    for (const [id, x, z, w, d] of boxes) {
+      for (let a = x; a <= x + w; a += 0.5) for (let b = z; b <= z + d; b += 0.5) assert.equal(groundY(a, b), 0, `${zone.id}: ${id} on level ground`);
+    }
+    // The mule road, the routes' roads and the TransMilenio's lanes, where they run inside the zone.
+    for (const road of [zone.muleRoad, ...Object.values(zone.routes ?? {}).map((r) => r.road), ...(zone.transmilenio ?? [])]) {
+      for (let f = 0; f <= 1; f += 0.02) {
+        const { gx, gy } = pointAt(road, f);
+        if (gx >= 0 && gy >= 0 && gx <= N && gy <= N) assert.equal(groundY(gx, gy), 0, `${zone.id}: road level at (${gx.toFixed(1)}, ${gy.toFixed(1)})`);
+      }
+    }
+    const [sx, sy] = zone.signShift ?? [0, 0];
+    const things = [['zone sign', ZONE_SIGN[0] + sx, ZONE_SIGN[1] + sy], ['keeper', KEEPER_SPOT[0] + sx, KEEPER_SPOT[1] + sy]];
+    if (zone.exitSign) things.push(['exit sign', ...zone.exitSign]);
+    if (zone.plaza?.sign) things.push(['plaza sign', ...zone.plaza.sign.at]);
+    for (const [id, r] of Object.entries(zone.routes ?? {})) things.push([`route ${id}`, ...r.sign]);
+    for (const [what, x, z] of things) {
+      assert.ok(x > 0.3 && z > 0.3 && x < N - 0.3 && z < N - 0.3, `${zone.id}: ${what} inside the zone`);
+      const inside = boxes.find(([, bx, bz, bw, bd]) => x > bx + 0.1 && x < bx + bw - 0.1 && z > bz + 0.1 && z < bz + bd - 0.1);
+      assert.ok(!inside, `${zone.id}: ${what} clear of ${inside?.[0]}`);
+      if (!what.startsWith('route')) assert.ok(!['road', 'sea', 'busway'].includes(tiles[Math.floor(x)][Math.floor(z)]), `${zone.id}: ${what} off the road`);
+    }
+    for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) assert.ok(Math.hypot(things[i][1] - things[j][1], things[i][2] - things[j][2]) >= 0.9, `${zone.id}: ${things[i][0]} apart from ${things[j][0]}`);
+  }
+});

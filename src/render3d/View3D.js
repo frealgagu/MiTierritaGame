@@ -18,7 +18,8 @@ import { RtsCamera } from './RtsCamera.js';
 import { EventArt3D } from './eventArt.js';
 import { Belts3D } from './belts.js';
 import { buildOutskirts } from './outskirts.js';
-import { reliefDecor, reliefOf } from './relief.js';
+import { reliefDecor } from './relief.js';
+import { groundOf } from './ground.js';
 import { BeltPlan } from '../render/beltPlan.js';
 import { Sky, WATER_TIME, waterMaterial } from './sky.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
@@ -37,7 +38,6 @@ import { decorSpots, fieldModel, herdOf, themeOf } from './themes.js';
 
 const EVENT_DAYTIME = 40; // like the 2D map: event boards stay at 10:00 on day one
 const COLORS = { grass: 0x6fa548, road: 0xb08a5a, farm: 0x5d7f3a, plot: 0x8f7a55, building: 0xa89a80, plaza: 0xc9b99a, busway: 0x9a9a92, sea: 0x3f86b0, beach: 0xe3d3a0, rocks: 0x8d8a82 };
-const FLAT = new Set(['road', 'farm', 'plot', 'building', 'plaza', 'busway', 'beach', 'rocks', 'sea']);
 const LABEL_Y = { farm: 1.2, station: 2.6, plot: 0.8, dispatch: 2.8 };
 
 // (Phase 6) Quality levels: pixel ratio, shadows and their size, rain drops. «Automática» starts at medium on phones
@@ -208,23 +208,10 @@ export class View3D {
     const tiles = (this.tiles = buildTileMap(this.zone));
     const rng = (this.rng = createRng(this.zone.seed));
     const theme = themeOf(this.zone);
-    const flat = (x, z) => FLAT.has(tiles[x]?.[z]);
-    // (v7.0.0) Hills, mountains, a canyon or a crater where the zone has them (render3d/relief.js), off level ground.
-    const relief = (this.relief = reliefOf(this.zone, tiles));
-    const heightAt = (x, z) => {
-      if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dz]) => flat(Math.floor(x) + dx, Math.floor(z) + dz))) return 0;
-      return (Math.sin(x * 0.55 + 1.3) + Math.cos(z * 0.47 + 0.4) + 2) * 0.07 + (relief ? relief.at(x, z) : 0);
-    };
-    // The ground's height at any point inside the zone (between its corners), for what stands on it.
-    const groundY = (x, z) => {
-      const x0 = Math.floor(x);
-      const z0 = Math.floor(z);
-      const fx = x - x0;
-      const fz = z - z0;
-      const a = heightAt(x0, z0) * (1 - fx) + heightAt(x0 + 1, z0) * fx;
-      const b = heightAt(x0, z0 + 1) * (1 - fx) + heightAt(x0 + 1, z0 + 1) * fx;
-      return a * (1 - fz) + b * fz;
-    };
+    // (v7.0.0) Hills, mountains, a canyon or a crater where the zone has them (render3d/relief.js), off level ground
+    // (render3d/ground.js).
+    const { relief, flat, heightAt, groundY } = groundOf(this.zone, tiles);
+    this.relief = relief;
     this.groundY = groundY;
     const pos = [];
     const col = [];
@@ -473,10 +460,13 @@ export class View3D {
     const zone = this.zone;
     const [sx, sy] = zone.signShift ?? [0, 0];
     // The zone's sign and its keeper beside it (tap the keeper to hear them).
+    // Everything here stands on the ground where it is (on the hills it rises with them).
+    const at = (x, y, z) => new THREE.Vector3(x, this.groundY(x, z) + y, z);
     const sign = bake(signModel());
-    sign.position.set(ZONE_SIGN[0] + sx, 0, ZONE_SIGN[1] + sy);
+    sign.position.copy(at(ZONE_SIGN[0] + sx, 0, ZONE_SIGN[1] + sy));
     sign.rotation.y = Math.PI / 4;
     this.scene.add(sign);
+    this.signModel = sign;
     const region = REGIONS_BY_ID[REGION_OF_ZONE[zone.id]];
     this.signLabel = document.createElement('div');
     this.signLabel.className = 'tag3d sign3d';
@@ -487,13 +477,13 @@ export class View3D {
     const woodSign = (text, x, z) => {
       const model = bake(signModel());
       model.scale.setScalar(0.7);
-      model.position.set(x, 0, z);
+      model.position.copy(at(x, 0, z));
       this.scene.add(model);
       const el = document.createElement('div');
       el.className = 'tag3d sign3d';
       el.textContent = text;
       this.labels.append(el);
-      this.signs.push({ el, at: new THREE.Vector3(x, 0.9, z) });
+      this.signs.push({ el, at: at(x, 0.9, z) });
     };
     if (zone.exitSign) {
       const [ex, ez] = zone.exitSign;
@@ -502,7 +492,7 @@ export class View3D {
     if (zone.plaza?.sign) woodSign(zone.plaza.sign.text, zone.plaza.sign.at[0], zone.plaza.sign.at[1]);
     this.keeper = bake(personModel(0x2e6fa8, 0xc68642));
     this.keeper.scale.setScalar(1.5);
-    this.keeper.position.set(KEEPER_SPOT[0] + sx, 0, KEEPER_SPOT[1] + sy);
+    this.keeper.position.copy(at(KEEPER_SPOT[0] + sx, 0, KEEPER_SPOT[1] + sy));
     this.keeper.traverse((o) => o.isMesh && (o.userData.keeper = true));
     this.scene.add(this.keeper);
     // The routes that leave or reach this zone: their chiva or tractomula and a sign to open them.
@@ -517,7 +507,7 @@ export class View3D {
       label.textContent = `🚌 ${info.text}`;
       label.addEventListener('click', () => this.onSelect(`route:${r.id}`));
       this.labels.append(label);
-      return { def: r, road: info.road, sign: new THREE.Vector3(info.sign[0], 0.9, info.sign[1]), label, outgoing: r.from === zone.id, view };
+      return { def: r, road: info.road, sign: at(info.sign[0], 0.9, info.sign[1]), label, outgoing: r.from === zone.id, view };
     });
     // Bogotá's TransMilenio: two buses per lane, back and forth.
     this.buses = (zone.transmilenio ?? []).flatMap((road, i) => [0, 0.5].map((phase) => {
@@ -694,7 +684,7 @@ export class View3D {
       if (!el.hidden) el.style.transform = `translate(-50%, -50%) translate(${((p.x + 1) / 2) * W}px, ${((1 - p.y) / 2) * H}px)`;
     };
     const near = this.cam.now.distance < 24;
-    put(this.signLabel, (this.signAt ??= new THREE.Vector3(ZONE_SIGN[0] + (this.zone.signShift?.[0] ?? 0), 1.2, ZONE_SIGN[1] + (this.zone.signShift?.[1] ?? 0))), near);
+    put(this.signLabel, (this.signAt ??= this.signModel.position.clone().setY(this.signModel.position.y + 1.2)), near);
     for (const rv of this.routes) put(rv.label, rv.sign, rv.active);
     for (const sg of this.signs) put(sg.el, sg.at, near);
     // Status icons above the stations.

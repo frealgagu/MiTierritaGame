@@ -77,8 +77,9 @@ export const ZONE55 = {
   jeepRoad2: [[48.7, 46.5], [47.5, 46.5], [47.5, 51.9]], // lane of the second Willys, inside the first one
   exitSign: [47.5, 50.2],
   exitText: 'A la Autopista Sur ➜',
-  // The zone sign and its character go next to the warehouse, like in other zones, shifted to this corner.
-  signShift: [26, 26],
+  // The zone sign and its character go next to the warehouse, like in other zones, shifted to this corner (v7.0.0:
+  // two tiles farther west, off the road that runs south at gx = 44).
+  signShift: [24, 26],
   // What is visible on arrival: La Candelaria (the rest of the map is explored by panning).
   view: { x0: 25, y0: 3, x1: 42, y1: 22 },
   muleSpeed: 8,

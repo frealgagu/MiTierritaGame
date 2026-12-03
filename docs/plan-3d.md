@@ -97,6 +97,12 @@ relief (`render3d/relief.js`) in Bogotá (the Eastern Hills, Monserrate with its
 Cafetero, Santander (the Chicamocha canyon), Boyacá and Cundinamarca (the salt mountain, Guatavita's lagoon). Left for later: each event's own drawing where its kind of scene is not enough, more parts per building,
 textures.
 
+Zone-by-zone check: `npm run check:3d -- <save file> [out dir]` (tools/check-3d.mjs, with `npx vite --port 5199`
+running) opens every zone on a phone-sized screen and reports labels cut at the screen's edge, under the HUD or
+overlapping, stations with no label, page errors and stations the camera does not frame when selected, with a
+screenshot of each zone. `test/render3d.test.js` checks without a browser that stations and roads stand on level
+ground and that the signs, the keeper and the routes' signs stand inside the zone, clear of the stations.
+
 ## Decisions (the owner, 3 December 2026)
 
 - Art direction: stylized low-poly as in the proof of concept for now; more detail in a later phase (Phase 8).
