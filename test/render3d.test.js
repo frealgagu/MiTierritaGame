@@ -68,3 +68,27 @@ test('the 3D rain falls when the 2D map rains, and the moving models build (v7.0
   assert.equal(rainAt(null), 0);
   for (const m of [chivaModel(), chivaModel(true), busModel(), personModel(0xff0000, 0xc68642), signModel()]) assert.ok(m.children.length > 0);
 });
+
+test('baking a building merges its pieces without moving them, and keeps the moving parts apart (v7.0.0)', async () => {
+  const THREE = await import('three');
+  const { bake } = await import('../src/render3d/bake.js');
+  const { buildingModel } = await import('../src/render3d/buildings.js');
+  const { muleModel } = await import('../src/render3d/models.js');
+  const count = (m) => {
+    let n = 0;
+    m.traverse((o) => o.isMesh && n++);
+    return n;
+  };
+  for (const id of ['roaster', 'molino', 'puesto_frutas', 'wetmill']) {
+    const raw = buildingModel(id);
+    const before = new THREE.Box3().setFromObject(raw);
+    const n = count(raw);
+    const baked = bake(raw);
+    const after = new THREE.Box3().setFromObject(baked);
+    assert.ok(count(baked) < n || n < 2, id);
+    assert.ok(before.min.distanceTo(after.min) < 1e-6 && before.max.distanceTo(after.max) < 1e-6, `${id} keeps its size and place`);
+  }
+  const mule = bake(muleModel());
+  assert.ok(mule.userData.sacks.parent, 'the sacks stay a part of their own');
+  mule.userData.sacks.visible = false;
+});

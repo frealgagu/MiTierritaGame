@@ -326,8 +326,18 @@ async function start() {
   // (v7.0.0) Map view: 2D or 3D (beta). Switching redraws the zone (or event board) being played.
   const viewSelect = document.getElementById('view-mode');
   viewSelect.value = root.settings.view3d ? '3d' : '2d';
+  // (v7.0.0) The 3D quality (render3d/View3D.js QUALITY): automatic by default; shown only with 3D on.
+  const qualitySelect = document.getElementById('quality-mode');
+  const qualityRow = document.getElementById('quality-row');
+  qualitySelect.value = root.settings.quality3d ?? 'auto';
+  qualityRow.hidden = !root.settings.view3d;
+  qualitySelect.addEventListener('change', () => {
+    root.settings.quality3d = qualitySelect.value;
+    scene.impl?.applyQuality();
+  });
   viewSelect.addEventListener('change', () => {
     root.settings.view3d = viewSelect.value === '3d';
+    qualityRow.hidden = !root.settings.view3d;
     if (panel.id) panel.close();
     scene.destroy();
     scene = makeScene(board ? board.game : active, ZONES_BY_ID[board ? board.zone : view.zone]);

@@ -113,6 +113,11 @@ export default {
   '💰 De dónde sale': '💰 De onde vem',
   'Lo que gana por segundo la región que estás viendo, zona por zona, y lo que lo multiplica.': 'O que a região que você está vendo ganha por segundo, zona por zona, e o que multiplica.',
   // v4.1.3: los viajes entre zonas
+  'Calidad 3D': 'Qualidade 3D',
+  'Automática': 'Automática',
+  'Alta': 'Alta',
+  'Media': 'Média',
+  'Baja': 'Baixa',
   'Vista del mapa': 'Visão do mapa',
   '🗺️ 2D': '🗺️ 2D',
   '🧊 3D (beta)': '🧊 3D (beta)',

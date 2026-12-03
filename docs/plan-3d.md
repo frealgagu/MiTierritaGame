@@ -71,10 +71,14 @@ Done: status icons (`render/status.js`), exit and plaza signs, framing on select
 tap; with the rest of phase 4 (fiesta figures, kites, boats and whales). Each event's own art (render/EventArt.js,
 2,000 lines of drawings) moves to phase 8; on event boards the pest still shows as the station's status icon.
 
-## Phase 6 — Phones
+## Phase 6 — Phones (done; to be measured on a real phone)
 
 Android (Capacitor WebView, WebGL2): automatic quality (shadows, pixel ratio, draw distance), instancing, merged
 geometry, levels of detail, battery; three.js adds about 170 KB gzipped. Measure on a low-end phone before Phase 3.
+
+Done: `render3d/bake.js` (one mesh per material for each building, vehicle and person; mountains merged), instanced
+crates and smoke, quality levels with an automatic mode and a ⚙️ setting. Draw calls (high quality, the max save):
+Finca 318 → 171, Bogotá 898 → 478; low quality 96 and 225. Still to do: measure on the owner's phone.
 
 ## Phase 7 — Release
 

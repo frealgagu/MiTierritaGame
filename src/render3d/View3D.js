@@ -17,6 +17,7 @@ import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
 import { buildingModel } from './buildings.js';
+import { bake } from './bake.js';
 import { FiestaDecor3D, Rain, Sea, Wanderers, busModel, chivaModel, personModel, placeOn, rainAt, signModel } from './movers.js';
 import { ROUTES } from '../data/routes.js';
 import { REGIONS_BY_ID, REGION_OF_ZONE } from '../data/regions.js';
@@ -32,6 +33,17 @@ const EVENT_DAYTIME = 40; // like the 2D map: event boards stay at 10:00 on day 
 const COLORS = { grass: 0x6fa548, road: 0xb08a5a, farm: 0x5d7f3a, plot: 0x8f7a55, building: 0xa89a80, plaza: 0xc9b99a, busway: 0x9a9a92, sea: 0x3f86b0, beach: 0xe3d3a0, rocks: 0x8d8a82 };
 const FLAT = new Set(['road', 'farm', 'plot', 'building', 'plaza', 'busway', 'beach', 'rocks', 'sea']);
 const LABEL_Y = { farm: 1.2, station: 2.6, plot: 0.8, dispatch: 2.8 };
+
+// (Phase 6) Quality levels: pixel ratio, shadows and their size, rain drops. «Automática» starts at medium on phones
+// and high elsewhere, goes down when the frame rate stays low and back up when it stays high for a while.
+export const QUALITY = [
+  { name: 'low', pixelRatio: 1, shadows: false, shadowSize: 512, drops: 250 },
+  { name: 'medium', pixelRatio: 1.5, shadows: true, shadowSize: 1024, drops: 500 },
+  { name: 'high', pixelRatio: 2, shadows: true, shadowSize: 2048, drops: 900 },
+];
+const LEVEL_OF = { low: 0, medium: 1, high: 2 };
+const phone = () => typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+let level = null; // the automatic level, kept between zones
 
 // One WebGL renderer for the whole game: zones come and go, the context stays.
 let shared = null;
@@ -83,7 +95,7 @@ export class View3D {
     this.buildGround();
     this.buildStations();
     this.mules = new Map();
-    this.jeeps = [jeepModel(), jeepModel()];
+    this.jeeps = [bake(jeepModel()), bake(jeepModel())];
     for (const j of this.jeeps) this.scene.add(j);
     this.buildMovers();
     this.guide = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4), new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6b4a00 }));
@@ -112,6 +124,55 @@ export class View3D {
     };
     this.renderer.domElement.addEventListener('pointerup', this.tap);
     this.resize();
+    this.fps = 60;
+    this.slow = 0;
+    this.fast = 0;
+    this.applyQuality();
+  }
+
+  // The quality chosen in ⚙️ (settings.quality3d: 'auto', 'high', 'medium' or 'low').
+  wantedLevel() {
+    const q = this.settings()?.quality3d ?? 'auto';
+    if (q !== 'auto') return LEVEL_OF[q] ?? 1;
+    level ??= phone() ? 1 : 2;
+    return level;
+  }
+
+  applyQuality() {
+    const lv = this.wantedLevel();
+    if (lv === this.level) return;
+    this.level = lv;
+    const q = QUALITY[lv];
+    const r = this.renderer;
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, q.pixelRatio));
+    if (r.shadowMap.enabled !== q.shadows) {
+      r.shadowMap.enabled = q.shadows;
+      this.scene.traverse((o) => o.material && (o.material.needsUpdate = true));
+    }
+    this.sun.castShadow = q.shadows;
+    if (this.sun.shadow.mapSize.x !== q.shadowSize) {
+      this.sun.shadow.mapSize.set(q.shadowSize, q.shadowSize);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    if (this.rain) this.rain.limit = q.drops;
+    this.resize();
+  }
+
+  // Automatic quality: one step down after 3 s under 38 fps, one up after 20 s over 57 fps (at most back to the start).
+  watchFrameRate(dt) {
+    if (dt <= 0 || (this.settings()?.quality3d ?? 'auto') !== 'auto') return;
+    this.fps += (1 / dt - this.fps) * Math.min(1, dt * 2);
+    this.slow = this.fps < 38 ? this.slow + dt : 0;
+    this.fast = this.fps > 57 ? this.fast + dt : 0;
+    if (this.slow > 3 && level > 0) {
+      level--;
+      this.slow = 0;
+    } else if (this.fast > 20 && level < (phone() ? 1 : 2)) {
+      level++;
+      this.fast = 0;
+    }
+    this.applyQuality();
   }
 
   settings() {
@@ -177,14 +238,17 @@ export class View3D {
       sea.receiveShadow = true;
       this.scene.add(sea);
     }
+    const hills = new THREE.Group();
+    const hillMat = new THREE.MeshStandardMaterial({ color: 0x6f8f78, roughness: 1, flatShading: true });
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
       const r = N * 2 + rng() * N * 0.5;
       const h = 7 + rng() * 9;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(8 + rng() * 6, h, 6), new THREE.MeshStandardMaterial({ color: 0x6f8f78, roughness: 1, flatShading: true }));
+      const m = new THREE.Mesh(new THREE.ConeGeometry(8 + rng() * 6, h, 6), hillMat);
       m.position.set(N / 2 + Math.cos(a) * r, h / 2 - 3, N / 2 + Math.sin(a) * r);
-      this.scene.add(m);
+      hills.add(m);
     }
+    this.scene.add(bake(hills));
     const clear = (x, z) => {
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (flat(x + a, z + b)) return false;
       return true;
@@ -250,7 +314,7 @@ export class View3D {
     if (v.built === built) return;
     v.built = built;
     if (v.model) this.scene.remove(v.model);
-    v.model = v.make(built);
+    v.model = bake(v.make(built));
     v.model.position.x += v.x;
     v.model.position.z += v.z;
     v.model.traverse((o) => o.isMesh && (o.userData.station = id));
@@ -300,7 +364,7 @@ export class View3D {
       alive.add(m.id);
       let view = this.mules.get(m.id);
       if (!view) {
-        view = muleModel();
+        view = bake(muleModel());
         this.mules.set(m.id, view);
         this.scene.add(view);
       }
@@ -347,7 +411,7 @@ export class View3D {
     const zone = this.zone;
     const [sx, sy] = zone.signShift ?? [0, 0];
     // The zone's sign and its keeper beside it (tap the keeper to hear them).
-    const sign = signModel();
+    const sign = bake(signModel());
     sign.position.set(ZONE_SIGN[0] + sx, 0, ZONE_SIGN[1] + sy);
     sign.rotation.y = Math.PI / 4;
     this.scene.add(sign);
@@ -359,7 +423,7 @@ export class View3D {
     // The exit sign by the road out, and the plaza's own sign (Vélez's church).
     this.signs = [];
     const woodSign = (text, x, z) => {
-      const model = signModel();
+      const model = bake(signModel());
       model.scale.setScalar(0.7);
       model.position.set(x, 0, z);
       this.scene.add(model);
@@ -374,14 +438,14 @@ export class View3D {
       woodSign(zone.exitText ?? t('Al pueblo ➜'), jeepsOf(this.game.state, zone.id).length > 1 ? ex - 2.1 : ex, ez);
     }
     if (zone.plaza?.sign) woodSign(zone.plaza.sign.text, zone.plaza.sign.at[0], zone.plaza.sign.at[1]);
-    this.keeper = personModel(0x2e6fa8, 0xc68642);
+    this.keeper = bake(personModel(0x2e6fa8, 0xc68642));
     this.keeper.scale.setScalar(1.5);
     this.keeper.position.set(KEEPER_SPOT[0] + sx, 0, KEEPER_SPOT[1] + sy);
     this.keeper.traverse((o) => o.isMesh && (o.userData.keeper = true));
     this.scene.add(this.keeper);
     // The routes that leave or reach this zone: their chiva or tractomula and a sign to open them.
     this.routes = ROUTES.filter((r) => zone.routes?.[r.id]).map((r) => {
-      const view = chivaModel(r.vehicle === 'Tractomula');
+      const view = bake(chivaModel(r.vehicle === 'Tractomula'));
       view.traverse((o) => o.isMesh && (o.userData.route = r.id));
       this.scene.add(view);
       const info = zone.routes[r.id];
@@ -395,13 +459,13 @@ export class View3D {
     });
     // Bogotá's TransMilenio: two buses per lane, back and forth.
     this.buses = (zone.transmilenio ?? []).flatMap((road, i) => [0, 0.5].map((phase) => {
-      const view = busModel();
+      const view = bake(busModel());
       this.scene.add(view);
       return { road, len: pathLength(road), phase: phase + i * 0.17, view };
     }));
     // Belts and their crates.
     this.belts = new Map();
-    this.crates = [];
+    this.crateMesh = null;
     // Animals and people: chickens and a dog by the warehouse; townspeople in the towns.
     const tiles = this.tiles;
     const walkable = (x, z) => ['grass', 'plaza', 'farm'].includes(tiles[Math.floor(x)]?.[Math.floor(z)]);
@@ -479,51 +543,58 @@ export class View3D {
       this.scene.add(band);
       this.belts.set(c.key, { lane, band });
     }
-    while (this.crates.length < crates.length) {
-      const crate = box(0.18, 0.14, 0.14, MATS.sack);
-      this.scene.add(crate);
-      this.crates.push(crate);
+    // (Phase 6) All the crates in one instanced mesh: one draw call however many ride the belts.
+    const MAX = 400;
+    if (!this.crateMesh) {
+      this.crateMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.14, 0.14), MATS.sack, MAX);
+      this.crateMesh.castShadow = true;
+      this.crateMesh.frustumCulled = false;
+      this.scene.add(this.crateMesh);
     }
-    this.crates.forEach((crate, k) => {
+    const m = (this.m4 ??= new THREE.Matrix4());
+    const n = Math.min(MAX, crates.length);
+    for (let k = 0; k < n; k++) {
       const c = crates[k];
-      crate.visible = Boolean(c);
-      if (!c) return;
       const p = pointAtDistance(road, c.a + (c.b - c.a) * c.f);
       const d = Math.hypot(p.dx, p.dy) || 1;
       const lane = this.belts.get(c.key).lane;
-      crate.position.set(p.gx + (-p.dy / d) * lane, 0.2, p.gy + (p.dx / d) * lane);
-    });
+      this.crateMesh.setMatrixAt(k, m.makeTranslation(p.gx + (-p.dy / d) * lane, 0.2, p.gy + (p.dx / d) * lane));
+    }
+    this.crateMesh.count = n;
+    this.crateMesh.instanceMatrix.needsUpdate = true;
   }
 
-  // Chimneys smoke and mill wheels turn (on built stations).
+  // Chimneys smoke and mill wheels turn (on built stations). (Phase 6) The puffs are one instanced mesh.
   animate(dt) {
+    const MAX = 150;
     const puffs = (this.puffs ??= []);
-    const geo = (this.puffGeo ??= new THREE.IcosahedronGeometry(0.16, 0));
+    if (!this.puffMesh) {
+      this.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), MATS.smoke, MAX);
+      this.puffMesh.frustumCulled = false;
+      this.scene.add(this.puffMesh);
+    }
     for (const v of Object.values(this.stations)) {
       const m = v.model;
       if (!v.built || !m) continue;
       if (m.userData.wheel) m.userData.wheel.rotation.x += dt * 1.5;
-      if (m.userData.smokeFrom && puffs.length < 120 && Math.random() < dt * 2.5) {
-        const p = new THREE.Mesh(geo, MATS.smoke.clone());
-        p.position.copy(m.userData.smokeFrom).add(m.position);
-        p.userData.life = 2.5;
-        this.scene.add(p);
-        puffs.push(p);
-      }
+      if (m.userData.smokeFrom && puffs.length < MAX && Math.random() < dt * 2.5) puffs.push({ p: m.userData.smokeFrom.clone().add(m.position), life: 2.5 });
     }
+    const mx = (this.pm4 ??= new THREE.Matrix4());
+    let n = 0;
     for (let i = puffs.length - 1; i >= 0; i--) {
-      const p = puffs[i];
-      p.userData.life -= dt;
-      p.position.y += dt * 0.6;
-      p.position.x += dt * 0.2;
-      p.scale.multiplyScalar(1 + dt * 0.5);
-      p.material.opacity = Math.max(0, p.userData.life / 2.5) * 0.5;
-      if (p.userData.life <= 0) {
-        this.scene.remove(p);
-        p.material.dispose();
+      const q = puffs[i];
+      q.life -= dt;
+      if (q.life <= 0) {
         puffs.splice(i, 1);
+        continue;
       }
+      q.p.y += dt * 0.6;
+      q.p.x += dt * 0.2;
+      const sc = (1 + (2.5 - q.life) * 0.6) * Math.min(1, q.life);
+      this.puffMesh.setMatrixAt(n++, mx.compose(q.p, IDENTITY, new THREE.Vector3(sc, sc, sc)));
     }
+    this.puffMesh.count = n;
+    this.puffMesh.instanceMatrix.needsUpdate = true;
   }
 
   // Sun, sky and lit windows from the hour (the country clock; event boards at 10:00; the plaza on its own).
@@ -551,6 +622,7 @@ export class View3D {
 
   update(dt) {
     this.time += dt;
+    this.watchFrameRate(dt);
     this.refreshIn = (this.refreshIn ?? 0) - dt;
     if (this.refreshIn <= 0) {
       this.refreshIn = 0.5;
@@ -637,4 +709,5 @@ export class View3D {
   }
 }
 const SKY_DAY = new THREE.Color(0xa9d3ee);
+const IDENTITY = new THREE.Quaternion();
 const SKY_DUSK = new THREE.Color(0xf2a86b);

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { MATS, at, box, cyl, mat } from './models.js';
 import { plants } from './nature.js';
+import { bake } from './bake.js';
 import { pathLength, pointAt, pointAtDistance } from '../core/path.js';
 import { seasonOf } from '../sim/calendar.js';
 
@@ -128,7 +129,7 @@ export class Wanderers {
     this.walkable = walkable;
     this.rng = rng;
     this.list = homes.map((h, k) => {
-      const obj = h.kind === 'chicken' ? chickenModel() : h.kind === 'dog' ? dogModel() : personModel(SHIRTS[k % SHIRTS.length], SKIN[k % SKIN.length]);
+      const obj = bake(h.kind === 'chicken' ? chickenModel() : h.kind === 'dog' ? dogModel() : personModel(SHIRTS[k % SHIRTS.length], SKIN[k % SKIN.length]));
       obj.position.set(h.x, 0, h.z);
       scene.add(obj);
       return { ...h, obj, to: null, wait: rng() * 3 };
@@ -194,7 +195,7 @@ export class Rain {
 
   update(dt, target, center, radius) {
     this.amount += (target - this.amount) * Math.min(1, dt * 0.8);
-    const n = Math.floor(this.count * this.amount);
+    const n = Math.floor(Math.min(this.count, this.limit ?? this.count) * this.amount);
     this.lines.visible = n > 0;
     if (!n) return;
     for (let i = 0; i < this.count; i++) {
