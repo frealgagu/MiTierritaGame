@@ -12,9 +12,11 @@ const FAR = 0x6f8f78; // the mountains' color, which the land fades into
 const ROAD = 0xb08a5a;
 const BANK = 0xcdb98a;
 
-// heightAt(x, z): the zone's own ground height (render3d/View3D.js), matched along the edge so there is no seam.
-// Returns { group, heightOf(x, z) } (heightOf: the land's height anywhere, for placing the mountains).
-export function buildOutskirts(zone, tiles, heightAt, rng) {
+// heightAt(x, z): the zone's own ground height (render3d/View3D.js), matched along the edge so there is no seam;
+// relief: the zone's hills (render3d/relief.js), carried on beyond the edge.
+// Returns { group, heightOf(x, z), surfaceY(x, z), coast } (heightOf: the land's height at the grid's corners, and
+// anywhere for the far mountains; surfaceY: the drawn surface's height, for what stands on it).
+export function buildOutskirts(zone, tiles, heightAt, rng, relief = null) {
   const N = zone.size;
   const M = Math.ceil(N * 1.6);
   const coast = Boolean(zone.walls?.sea || zone.sea);
@@ -27,13 +29,24 @@ export function buildOutskirts(zone, tiles, heightAt, rng) {
     if (d === 0) return heightAt(x, z);
     const small = (Math.sin(x * 0.55 + 1.3) + Math.cos(z * 0.47 + 0.4) + 2) * 0.07;
     const rolling = (Math.sin(x * 0.13 + 0.7) * Math.cos(z * 0.11 + 1.9) + 1) * 0.9;
-    let h = small + smooth(d / 6) * rolling + (d / M) ** 2 * 2.5;
+    let h = small + smooth(d / 6) * rolling + (d / M) ** 2 * 2.5 + (relief ? relief.at(x, z) : 0);
     // On the coast, the land runs down into the sea behind the zone's back edges.
     if (coast) {
       const s = smooth(Math.min(x, z) / 4);
       h = h * s - (1 - s) * 0.7;
     }
     return h;
+  };
+
+  // The land's surface where something stands on it: between the grid's corners, as the mesh is drawn.
+  const surfaceY = (x, z) => {
+    const x0 = Math.floor(x);
+    const z0 = Math.floor(z);
+    const fx = x - x0;
+    const fz = z - z0;
+    const a = heightOf(x0, z0) * (1 - fx) + heightOf(x0 + 1, z0) * fx;
+    const b = heightOf(x0, z0 + 1) * (1 - fx) + heightOf(x0 + 1, z0 + 1) * fx;
+    return a * (1 - fz) + b * fz;
   };
 
   // The ground: one indexed grid from -M to N + M, without the zone's own square (nor the sea, on the coast).
@@ -153,7 +166,7 @@ export function buildOutskirts(zone, tiles, heightAt, rng) {
   const spots = {};
   for (let x = -16; x < N + 16; x++) {
     for (let z = -16; z < N + 16; z++) {
-      if (!outside(x + 0.5, z + 0.5) || (coast && Math.min(x, z) < 3)) continue;
+      if (!outside(x + 0.5, z + 0.5) || (coast && Math.min(x, z) < 3) || (relief && !relief.clear(x + 0.5, z + 0.5))) continue;
       const d = distance(x + 0.5, z + 0.5);
       if (d < 0.8) continue;
       let r = rng() / (1.4 - Math.min(1, d / 16) * 0.6);
@@ -164,11 +177,11 @@ export function buildOutskirts(zone, tiles, heightAt, rng) {
         }
         const px = x + 0.2 + rng() * 0.6;
         const pz = z + 0.2 + rng() * 0.6;
-        (spots[kind] ??= { spots: [], options }).spots.push([px, pz, 0.8 + rng() * 0.5, rng() * 6, heightOf(px, pz)]);
+        (spots[kind] ??= { spots: [], options }).spots.push([px, pz, 0.8 + rng() * 0.5, rng() * 6, surfaceY(px, pz)]);
         break;
       }
     }
   }
   for (const [kind, { spots: s, options }] of Object.entries(spots)) group.add(plants(kind, s, options));
-  return { group, heightOf, coast };
+  return { group, heightOf, surfaceY, coast };
 }

@@ -18,6 +18,7 @@ import { RtsCamera } from './RtsCamera.js';
 import { EventArt3D } from './eventArt.js';
 import { Belts3D } from './belts.js';
 import { buildOutskirts } from './outskirts.js';
+import { reliefDecor, reliefOf } from './relief.js';
 import { BeltPlan } from '../render/beltPlan.js';
 import { Sky, WATER_TIME, waterMaterial } from './sky.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
@@ -208,9 +209,21 @@ export class View3D {
     const rng = (this.rng = createRng(this.zone.seed));
     const theme = themeOf(this.zone);
     const flat = (x, z) => FLAT.has(tiles[x]?.[z]);
+    // (v7.0.0) Hills and mountains where the zone has them (render3d/relief.js: Bogotá's Eastern Hills and Monserrate).
+    const relief = reliefOf(this.zone);
     const heightAt = (x, z) => {
       if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dz]) => flat(Math.floor(x) + dx, Math.floor(z) + dz))) return 0;
-      return (Math.sin(x * 0.55 + 1.3) + Math.cos(z * 0.47 + 0.4) + 2) * 0.07;
+      return (Math.sin(x * 0.55 + 1.3) + Math.cos(z * 0.47 + 0.4) + 2) * 0.07 + (relief ? relief.at(x, z) : 0);
+    };
+    // The ground's height at any point inside the zone (between its corners), for what stands on it.
+    const groundY = (x, z) => {
+      const x0 = Math.floor(x);
+      const z0 = Math.floor(z);
+      const fx = x - x0;
+      const fz = z - z0;
+      const a = heightAt(x0, z0) * (1 - fx) + heightAt(x0 + 1, z0) * fx;
+      const b = heightAt(x0, z0 + 1) * (1 - fx) + heightAt(x0 + 1, z0 + 1) * fx;
+      return a * (1 - fz) + b * fz;
     };
     const pos = [];
     const col = [];
@@ -219,6 +232,8 @@ export class View3D {
       for (let z = 0; z < N; z++) {
         const type = tiles[x][z];
         c.setHex(type === 'grass' ? theme.grass : type === 'farm' ? theme.soil : (COLORS[type] ?? theme.grass));
+        // The hills' woods, a darker green (2D: the Eastern Hills).
+        if (relief && type === 'grass') c.lerp(HILL_GREEN, Math.min(1, relief.at(x + 0.5, z + 0.5) / 1.5) * 0.7);
         const k = 0.94 + rng() * 0.12;
         const y0 = type === 'sea' ? -0.12 : null;
         const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => [a, y0 ?? heightAt(a, b), b]);
@@ -237,8 +252,12 @@ export class View3D {
     this.scene.add(this.ground);
     // The island's sandy foot, under the sea; any other zone's ground goes on beyond its edge to the mountains
     // (render3d/outskirts.js), with no square platform.
-    const outskirts = this.zone.island ? null : buildOutskirts(this.zone, tiles, heightAt, createRng(this.zone.seed + 5));
+    const outskirts = this.zone.island ? null : buildOutskirts(this.zone, tiles, heightAt, createRng(this.zone.seed + 5), relief);
     if (outskirts) this.scene.add(outskirts.group);
+    if (relief && outskirts) {
+      this.reliefDecor = reliefDecor(relief, (x, z) => (x >= 0 && z >= 0 && x <= N && z <= N ? groundY(x, z) : outskirts.surfaceY(x, z)));
+      this.scene.add(this.reliefDecor.group);
+    }
     else {
       const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: 0xe3d3a0, roughness: 1 }));
       base.position.set(N / 2, -1.26, N / 2);
@@ -274,11 +293,13 @@ export class View3D {
     };
     // What grows (and stands) on open ground, by the zone's theme (render3d/themes.js).
     const { plants: kinds, houses } = decorSpots(this.zone, tiles, rng, clear);
-    for (const [kind, { spots, options }] of Object.entries(kinds)) this.scene.add(plants(kind, spots, options));
+    // Each standing on the ground where it is (it rises on the hills).
+    const onGround = (spots) => spots.filter(([x, z]) => !relief || relief.clear(x, z)).map(([x, z, sc, turn]) => [x, z, sc, turn, groundY(x, z)]);
+    for (const [kind, { spots, options }] of Object.entries(kinds)) this.scene.add(plants(kind, onGround(spots), options));
     const TRIMS = [0x2e6fa8, 0xd9a21b, 0x3f8f4f, 0xb8322a, 0x7b3fa0, 0x1f7a7a];
     const byTrim = {};
     for (const h of houses) (byTrim[h.brick ? 'block' : TRIMS[Math.floor(rng() * TRIMS.length)]] ??= []).push([h.x, h.z, 0.75 + rng() * 0.25, h.turn]);
-    for (const [trim, spots] of Object.entries(byTrim)) this.scene.add(trim === 'block' ? plants('block', spots) : plants('cottage', spots, { trim: Number(trim) }));
+    for (const [trim, spots] of Object.entries(byTrim)) this.scene.add(trim === 'block' ? plants('block', onGround(spots)) : plants('cottage', onGround(spots), { trim: Number(trim) }));
     if (this.zone.plaza) this.buildPlaza();
   }
 
@@ -650,6 +671,7 @@ export class View3D {
     this.fiesta.update(dt, this.day);
     this.sea.update(this.time);
     this.eventArt?.update(dt, this.time, state);
+    this.reliefDecor?.update(this.time);
     this.light();
     WATER_TIME.value = this.time;
     this.skyDome.update(dt, this.camera, this.sunDir, this.day, this.dusk, this.sky);
@@ -724,5 +746,6 @@ export class View3D {
   }
 }
 const SKY_DAY = new THREE.Color(0xa9d3ee);
+const HILL_GREEN = new THREE.Color(0x3d7a2a);
 const IDENTITY = new THREE.Quaternion();
 const SKY_DUSK = new THREE.Color(0xf2a86b);

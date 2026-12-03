@@ -156,3 +156,16 @@ test('the land goes on round every zone but the island, meeting its edge with no
     else assert.ok(heightOf(-3, zone.size / 2) < -0.3, `${zone.id}: the land runs down into the sea`);
   }
 });
+
+test('Bogotá rises to its Eastern Hills and Monserrate, whose summit is level for the sanctuary (v7.0.0)', async () => {
+  const { reliefOf } = await import('../src/render3d/relief.js');
+  const bogota = ZONE_LIST.find((z) => z.id === 'bogota');
+  const relief = reliefOf(bogota);
+  assert.ok(relief.at(20, 0.5) > 2, 'the hills along the east edge');
+  assert.equal(relief.at(20, 6), 0, 'the city below them stays level');
+  const { x, z } = relief.spec.peak;
+  assert.ok(relief.at(x, z) > 12, 'Monserrate stands high');
+  assert.ok(Math.abs(relief.at(x + 0.8, z) - relief.at(x, z)) < 0.2, 'with a level summit');
+  for (const p of bogota.plots) assert.equal(relief.at(p.x + 1.5, p.y + 1.5), 0, `${p.stationId} on level ground`);
+  assert.equal(reliefOf(ZONE_LIST.find((zz) => zz.id === 'finca')), null);
+});
