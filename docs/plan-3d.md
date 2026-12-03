@@ -1,0 +1,68 @@
+# Plan: the game in 3D (v6.1+, development)
+
+Goal: the game drawn in 3D, with a camera that moves like a real-time strategy game (0 A.D.): pan, turn, tilt and
+zoom freely over each zone, on a computer and on a phone. The simulation (`src/sim`, `src/core`) and the HTML
+interface (panels, events, album, settings) stay as they are; only the map drawing (`src/render`, PixiJS 2D
+isometric, about 19,500 lines, 10,300 of them hand-drawn buildings) is replaced.
+
+## Phase 0 — Proof of concept (done)
+
+`poc3d/index.html` + `src/poc3d/` (run `npx vite`, open `/poc3d/`; bundled for the progress page with
+`node tools/poc3d-build.mjs`):
+
+- three.js 0.186.1 (MeshStandardMaterial, soft shadows, fog), one tile = one unit, y up.
+- The Finca from its real data: the tile map (`src/render/tileMap.js`, split out of `Terrain.js` without Pixi) as a
+  gently rolling terrain that is flat under roads and buildings, the diorama's earth sides, far mountains.
+- A low-poly kit (`models.js`): whitewashed houses with colored zócalos and tile roofs, tanks, chimney with smoke,
+  water wheel, drying beds under glass, coffee bushes with cherries and palms (instanced), mules with their pack,
+  the Willys. Each station is a short recipe of kit parts.
+- Driven by the game's own `World` and `Game`: mules from `region.mules` along the mule path, the Willys from its
+  dispatch, day and night from the country clock (sun path, sky color, lit windows), speeds ×1/×5/×20.
+- RTS camera (`RtsCamera.js`): WASD/arrows, Q/E turn, R/F tilt, wheel and +/− zoom, Space resets; drag the ground
+  to move, right-drag to turn and tilt, edge scrolling; touch: one finger moves, two fingers pinch, twist and tilt.
+  Eased motion, bounds.
+- Picking: tap a building to select it (panel with level and production); HTML labels follow the stations.
+
+## Phase 1 — A 3D renderer beside the 2D one
+
+`src/render3d/`: a `Scene3D` with the interface `main.js` uses from `render/Scene.js` (update, select, setGuide,
+pickAt/stationAt, stationWorldPoint, resize, destroy, onSelect/onBackground/onTalk), so both renderers can be
+switched by a setting (⚙️ «Vista 3D (beta)») and compared on the same save. Camera state per zone in the settings.
+
+## Phase 2 — Terrain for every zone
+
+All 68 zones from their tile maps: roads, yards, plazas, the sea and beaches of the special zone, Bogotá's large
+map and TransMilenio lane, rivers; vegetation by region (coffee, plantain, rice, cacao, palms, páramo) as
+instanced meshes; per-region looks (`render/look.js`).
+
+## Phase 3 — Buildings
+
+The largest part: 415 stations drawn by hand in 2D. Proposed: grow the kit (walls, roofs, sheds, tanks, chimneys,
+belts, silos, kilns, signs, crops) and give each station a short recipe, grouped by archetypes, region by region.
+Alternative: glTF models made by an artist (prettier, heavier, needs licensing and a pipeline).
+
+## Phase 4 — What moves
+
+Mules and belts, Willys and chivas, buses and boats, animals, pets, keepers, fiesta decorations, weather (rain),
+fireworks, smoke, event art.
+
+## Phase 5 — Interaction
+
+Tapping stations and signs, labels and status icons, guide arrows, framing a station, event boards and the fiesta
+plaza, the zone map transitions.
+
+## Phase 6 — Phones
+
+Android (Capacitor WebView, WebGL2): automatic quality (shadows, pixel ratio, draw distance), instancing, merged
+geometry, levels of detail, battery; three.js adds about 170 KB gzipped. Measure on a low-end phone before Phase 3.
+
+## Phase 7 — Release
+
+3D as an optional beta, then the default once every zone is complete; then Pixi and `src/render` go.
+
+## Open decisions
+
+- Art direction: stylized low-poly (as in the proof of concept) or more detailed models.
+- Whether the 2D view stays as an option.
+- Scope of the first 3D release (the Eje Cafetero first?).
+- Touch gestures for the camera.

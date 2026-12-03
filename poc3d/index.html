@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+    <title>Finca 3D · prueba de concepto</title>
+    <!-- 3D proof of concept (development only, not built for release): npx vite, then /poc3d/. -->
+    <link rel="stylesheet" href="../src/poc3d/poc3d.css" />
+  </head>
+  <body>
+    <div class="poc">
+      <div id="view"></div>
+      <div id="labels"></div>
+      <div class="bar top"><span id="hud"></span></div>
+      <div id="panel" class="panel" hidden></div>
+      <div class="bar bottom">
+        <span class="speeds"><button data-speed="1" class="on">×1</button><button data-speed="5">×5</button><button data-speed="20">×20</button></span>
+        <label><input id="edge" type="checkbox" checked /> Bordes</label>
+        <label><input id="shadows" type="checkbox" checked /> Sombras</label>
+      </div>
+    </div>
+    <script type="module" src="../src/poc3d/main.js"></script>
+  </body>
+</html>
