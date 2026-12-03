@@ -92,7 +92,9 @@ workers), better water and sky, closer to the 2D art's level of detail.
 Done (before the first release, at the owner's request): each event's scene (`render3d/eventArt.js`: seven kinds of
 scene chosen by the event's id, changing with each upgrade bought), workers at the stations and in the fields,
 pasture animals that graze and wander, a sky dome with the sun, moon, stars and clouds (`render3d/sky.js`), water
-that rolls. Left for later: each event's own drawing where its kind of scene is not enough, more parts per building,
+that rolls; no square platform (`render3d/outskirts.js`: the land goes on to the mountains, into the sea on the coast);
+relief (`render3d/relief.js`) in Bogotá (the Eastern Hills, Monserrate with its sanctuary and funicular), the Eje
+Cafetero, Santander (the Chicamocha canyon), Boyacá and Cundinamarca (the salt mountain, Guatavita's lagoon). Left for later: each event's own drawing where its kind of scene is not enough, more parts per building,
 textures.
 
 ## Decisions (the owner, 3 December 2026)

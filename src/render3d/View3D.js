@@ -209,8 +209,8 @@ export class View3D {
     const rng = (this.rng = createRng(this.zone.seed));
     const theme = themeOf(this.zone);
     const flat = (x, z) => FLAT.has(tiles[x]?.[z]);
-    // (v7.0.0) Hills and mountains where the zone has them (render3d/relief.js: Bogotá's Eastern Hills and Monserrate).
-    const relief = reliefOf(this.zone);
+    // (v7.0.0) Hills, mountains, a canyon or a crater where the zone has them (render3d/relief.js), off level ground.
+    const relief = (this.relief = reliefOf(this.zone, tiles));
     const heightAt = (x, z) => {
       if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dz]) => flat(Math.floor(x) + dx, Math.floor(z) + dz))) return 0;
       return (Math.sin(x * 0.55 + 1.3) + Math.cos(z * 0.47 + 0.4) + 2) * 0.07 + (relief ? relief.at(x, z) : 0);
@@ -225,6 +225,7 @@ export class View3D {
       const b = heightAt(x0, z0 + 1) * (1 - fx) + heightAt(x0 + 1, z0 + 1) * fx;
       return a * (1 - fz) + b * fz;
     };
+    this.groundY = groundY;
     const pos = [];
     const col = [];
     const c = new THREE.Color();
@@ -233,7 +234,7 @@ export class View3D {
         const type = tiles[x][z];
         c.setHex(type === 'grass' ? theme.grass : type === 'farm' ? theme.soil : (COLORS[type] ?? theme.grass));
         // The hills' woods, a darker green (2D: the Eastern Hills).
-        if (relief && type === 'grass') c.lerp(HILL_GREEN, Math.min(1, relief.at(x + 0.5, z + 0.5) / 1.5) * 0.7);
+        if (relief?.tint && type === 'grass') c.lerp(new THREE.Color(relief.tint), Math.min(1, relief.at(x + 0.5, z + 0.5) / 2) * 0.6);
         const k = 0.94 + rng() * 0.12;
         const y0 = type === 'sea' ? -0.12 : null;
         const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => [a, y0 ?? heightAt(a, b), b]);
@@ -255,10 +256,10 @@ export class View3D {
     const outskirts = this.zone.island ? null : buildOutskirts(this.zone, tiles, heightAt, createRng(this.zone.seed + 5), relief);
     if (outskirts) this.scene.add(outskirts.group);
     if (relief && outskirts) {
-      this.reliefDecor = reliefDecor(relief, (x, z) => (x >= 0 && z >= 0 && x <= N && z <= N ? groundY(x, z) : outskirts.surfaceY(x, z)));
+      this.reliefDecor = reliefDecor(relief, (x, z) => (x >= 0 && z >= 0 && x <= N && z <= N ? groundY(x, z) : outskirts.surfaceY(x, z)), N);
       this.scene.add(this.reliefDecor.group);
     }
-    else {
+    if (!outskirts) {
       const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: 0xe3d3a0, roughness: 1 }));
       base.position.set(N / 2, -1.26, N / 2);
       this.scene.add(base);
@@ -542,7 +543,7 @@ export class View3D {
     const hrng = createRng(zone.seed + 9);
     if (herd) for (let k = 0; k < herd.count; k++) homes.push({ kind: herd.kind, x: f.x + 0.6 + hrng() * (f.w - 1.2), z: f.y + 0.6 + hrng() * (f.h - 1.2), reach: Math.max(f.w, f.h) / 2, inField: true });
     const walk = (x, z, h) => (h?.inField ? inField(x, z) : walkable(x, z));
-    this.wanderers = new Wanderers(this.scene, homes.filter((h) => h.inField || walkable(h.x, h.z) || h.kind === 'person'), walk, createRng(zone.seed + 7));
+    this.wanderers = new Wanderers(this.scene, homes.filter((h) => h.inField || walkable(h.x, h.z) || h.kind === 'person'), walk, createRng(zone.seed + 7), this.groundY);
     this.workers = new Workers(this.scene);
     this.placeWorkers();
     this.rain = new Rain(this.scene);
@@ -746,6 +747,5 @@ export class View3D {
   }
 }
 const SKY_DAY = new THREE.Color(0xa9d3ee);
-const HILL_GREEN = new THREE.Color(0x3d7a2a);
 const IDENTITY = new THREE.Quaternion();
 const SKY_DUSK = new THREE.Color(0xf2a86b);

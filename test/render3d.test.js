@@ -163,9 +163,41 @@ test('Bogotá rises to its Eastern Hills and Monserrate, whose summit is level f
   const relief = reliefOf(bogota);
   assert.ok(relief.at(20, 0.5) > 2, 'the hills along the east edge');
   assert.equal(relief.at(20, 6), 0, 'the city below them stays level');
-  const { x, z } = relief.spec.peak;
+  const { x, z } = relief.spec.peaks[0];
   assert.ok(relief.at(x, z) > 12, 'Monserrate stands high');
   assert.ok(Math.abs(relief.at(x + 0.8, z) - relief.at(x, z)) < 0.2, 'with a level summit');
   for (const p of bogota.plots) assert.equal(relief.at(p.x + 1.5, p.y + 1.5), 0, `${p.stationId} on level ground`);
-  assert.equal(reliefOf(ZONE_LIST.find((zz) => zz.id === 'finca')), null);
+  assert.equal(reliefOf(ZONE_LIST.find((zz) => zz.id === 'cartagena')), null, 'the coast stays low');
+});
+
+test('the Eje Cafetero, Santander, Boyacá and Cundinamarca rise and sink round level fields, roads and yards (v7.0.0)', async () => {
+  const { reliefOf } = await import('../src/render3d/relief.js');
+  const { leavingRoads } = await import('../src/render3d/outskirts.js');
+  const FLAT = new Set(['road', 'farm', 'plot', 'building', 'plaza', 'busway']);
+  const ids = ['finca', 'cafe_huila', 'pueblo', 'hormigas', 'fiquera', 'tabacal', 'barichara', 'ruanas', 'paipa', 'papal', 'raquira', 'villa_leyva', 'zipaquira', 'salinas', 'truchas', 'flores', 'fresas', 'cocina'];
+  for (const id of ids) {
+    const zone = ZONE_LIST.find((z) => z.id === id);
+    const tiles = buildTileMap(zone);
+    const relief = reliefOf(zone, tiles);
+    assert.ok(relief, `${id} has relief`);
+    let high = 0;
+    for (let x = 0; x <= zone.size; x++) {
+      for (let z = 0; z <= zone.size; z++) {
+        const touches = [[x, z], [x - 1, z], [x, z - 1], [x - 1, z - 1]].some(([a, b]) => FLAT.has(tiles[a]?.[b]));
+        if (touches) assert.equal(relief.at(x, z), 0, `${id}: level at (${x}, ${z})`);
+        high = Math.max(high, relief.at(x, z));
+      }
+    }
+    // Beyond the edge: the mountains (or the canyon) and the roads leaving the zone, which stay level.
+    let far = 0;
+    for (let t = -20; t < zone.size + 20; t += 2) far = Math.max(far, Math.abs(relief.at(-12, t)), Math.abs(relief.at(t, -12)));
+    assert.ok(high > 0.2 || far > 2, `${id}: it rises somewhere`);
+    for (const road of leavingRoads(zone, tiles)) for (const [cx, cz] of road.cells) assert.equal(relief.at(cx + 0.5, cz + 0.5), 0, `${id}: its road out stays level`);
+  }
+  const canyon = reliefOf(ZONE_LIST.find((z) => z.id === 'hormigas'));
+  assert.ok(canyon.at(-9, 13) < -6, 'the Chicamocha sinks deep beyond the edge');
+  assert.ok(!canyon.clear(-9, 13), 'with no trees in its river');
+  const crater = reliefOf(ZONE_LIST.find((z) => z.id === 'truchas'));
+  const { x, z, h } = crater.spec.crater;
+  assert.ok(crater.at(x + crater.spec.crater.r * 0.9, z) > crater.at(x, z) + h * 0.4, 'Guatavita: a rim round a sunken lagoon');
 });

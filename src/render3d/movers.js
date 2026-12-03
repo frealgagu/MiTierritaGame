@@ -226,14 +226,16 @@ const SHIRTS = [0xd7263d, 0x2e6fd1, 0xe8b90f, 0x2fa36b, 0xf4efe6, 0xc8643b, 0x8e
 const SPEED = { chicken: 0.5, dog: 1, person: 0.6, cow: 0.22, sheep: 0.3, pig: 0.3 };
 const GRAZERS = new Set(['cow', 'sheep', 'pig']);
 export class Wanderers {
-  // walkable(x, z): open ground to walk on. homes: [{ kind, x, z, reach }].
-  constructor(scene, homes, walkable, rng) {
+  // walkable(x, z): open ground to walk on. homes: [{ kind, x, z, reach }]. groundY(x, z): the ground's height
+  // there (on the hills).
+  constructor(scene, homes, walkable, rng, groundY = () => 0) {
     this.walkable = walkable;
+    this.groundY = groundY;
     this.rng = rng;
     this.list = homes.map((h, k) => {
       const obj = bake(ANIMALS[h.kind]?.() ?? personModel(SHIRTS[k % SHIRTS.length], SKIN[k % SKIN.length]));
       obj.rotation.y = rng() * Math.PI * 2;
-      obj.position.set(h.x, 0, h.z);
+      obj.position.set(h.x, groundY(h.x, h.z), h.z);
       scene.add(obj);
       return { ...h, obj, to: null, wait: rng() * 3 };
     });
@@ -255,7 +257,7 @@ export class Wanderers {
         for (let k = 0; k < 6 && !w.to; k++) {
           const x = w.x + (this.rng() - 0.5) * 2 * w.reach;
           const z = w.z + (this.rng() - 0.5) * 2 * w.reach;
-          if (this.walkable(x, z, w)) w.to = new THREE.Vector3(x, 0, z);
+          if (this.walkable(x, z, w)) w.to = new THREE.Vector3(x, this.groundY(x, z), z);
         }
         if (!w.to) w.wait = 1;
         continue;
@@ -270,7 +272,7 @@ export class Wanderers {
       } else {
         w.obj.position.addScaledVector(d, step / len);
         w.obj.rotation.y = -Math.atan2(d.z, d.x);
-        w.obj.position.y = Math.abs(Math.sin(time * 14 + w.x)) * 0.02;
+        w.obj.position.y = this.groundY(w.obj.position.x, w.obj.position.z) + Math.abs(Math.sin(time * 14 + w.x)) * 0.02;
       }
     }
   }

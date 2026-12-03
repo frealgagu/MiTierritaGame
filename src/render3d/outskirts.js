@@ -12,6 +12,41 @@ const FAR = 0x6f8f78; // the mountains' color, which the land fades into
 const ROAD = 0xb08a5a;
 const BANK = 0xcdb98a;
 
+const LONG = 14; // tiles a leaving road runs on beyond the edge
+
+// The roads that leave the zone: road on an edge tile and on the one inside it, in runs one or two tiles wide (not a
+// road running along the edge). Each: { dir, from (the strip's corner on the edge), cells (the tiles it covers
+// outside the zone) }. On the coast, none leave over the back edges (the sea is there).
+export function leavingRoads(zone, tiles) {
+  const N = zone.size;
+  const coast = Boolean(zone.walls?.sea || zone.sea);
+  const SIDES = [
+    { dir: [1, 0], edge: (t) => [N - 1, t], from: (t) => [N, t] },
+    { dir: [0, 1], edge: (t) => [t, N - 1], from: (t) => [t, N] },
+    ...(coast ? [] : [{ dir: [-1, 0], edge: (t) => [0, t], from: (t) => [0, t] }, { dir: [0, -1], edge: (t) => [t, 0], from: (t) => [t, 0] }]),
+  ];
+  const out = [];
+  for (const { dir, edge, from } of SIDES) {
+    const leaving = [];
+    for (let t = 0; t < N; t++) {
+      const [ex, ez] = edge(t);
+      if (tiles[ex]?.[ez] === 'road' && tiles[ex - dir[0]]?.[ez - dir[1]] === 'road') leaving.push(t);
+    }
+    const runs = [];
+    for (const t of leaving) {
+      if (runs.length && runs.at(-1).at(-1) === t - 1) runs.at(-1).push(t);
+      else runs.push([t]);
+    }
+    for (const t of runs.filter((r) => r.length <= 2).flat()) {
+      const [ex, ez] = edge(t);
+      const cells = [];
+      for (let s = 1; s <= LONG; s++) cells.push([ex + dir[0] * s, ez + dir[1] * s]);
+      out.push({ dir, from: from(t), cells });
+    }
+  }
+  return out;
+}
+
 // heightAt(x, z): the zone's own ground height (render3d/View3D.js), matched along the edge so there is no seam;
 // relief: the zone's hills (render3d/relief.js), carried on beyond the edge.
 // Returns { group, heightOf(x, z), surfaceY(x, z), coast } (heightOf: the land's height at the grid's corners, and
@@ -56,6 +91,8 @@ export function buildOutskirts(zone, tiles, heightAt, rng, relief = null) {
   const grass = new THREE.Color(theme.grass);
   const far = new THREE.Color(FAR);
   const c = new THREE.Color();
+  const tint = new THREE.Color(relief?.tint ?? 0);
+  const rock = new THREE.Color(relief?.rock ?? 0);
   for (let i = 0; i < W; i++) {
     for (let j = 0; j < W; j++) {
       const x = i - M;
@@ -63,7 +100,14 @@ export function buildOutskirts(zone, tiles, heightAt, rng, relief = null) {
       const k = (i * W + j) * 3;
       pos.set([x, heightOf(x, z), z], k);
       const d = distance(x, z);
-      c.copy(grass).lerp(far, smooth(d / M) * 0.55).multiplyScalar(0.94 + rng() * 0.1);
+      c.copy(grass);
+      // The hills' woods darken the grass as it rises; a canyon's walls are bare rock.
+      if (relief) {
+        const r = relief.at(x, z);
+        if (relief.tint !== null && r > 0) c.lerp(tint, Math.min(1, r / 3) * 0.6);
+        if (relief.rock !== null && r < -0.3) c.lerp(rock, smooth((-r - 0.3) / 2) * 0.85);
+      }
+      c.lerp(far, smooth(d / M) * 0.55).multiplyScalar(0.94 + rng() * 0.1);
       if (coast && Math.min(x, z) < 2.5) c.lerp(new THREE.Color(BANK), smooth((2.5 - Math.min(x, z)) / 2.5));
       col.set([c.r, c.g, c.b], k);
     }
@@ -109,43 +153,23 @@ export function buildOutskirts(zone, tiles, heightAt, rng, relief = null) {
   const roadStrip = [];
   const roadCol = [];
   const roadC = new THREE.Color(ROAD);
-  const LONG = 14;
-  const SIDES = [
-    { dir: [1, 0], edge: (t) => [N - 1, t], from: (t) => [N, t] },
-    { dir: [0, 1], edge: (t) => [t, N - 1], from: (t) => [t, N] },
-    ...(coast ? [] : [{ dir: [-1, 0], edge: (t) => [0, t], from: (t) => [0, t] }, { dir: [0, -1], edge: (t) => [t, 0], from: (t) => [t, 0] }]),
-  ];
-  for (const { dir, edge, from } of SIDES) {
-    // A road leaving the zone: road on the edge tile and the one inside it, one or two tiles wide (not one running
-    // along the edge).
-    const leaving = [];
-    for (let t = 0; t < N; t++) {
-      const [ex, ez] = edge(t);
-      if (tiles[ex]?.[ez] === 'road' && tiles[ex - dir[0]]?.[ez - dir[1]] === 'road') leaving.push(t);
-    }
-    const runs = [];
-    for (const t of leaving) {
-      if (runs.length && runs.at(-1).at(-1) === t - 1) runs.at(-1).push(t);
-      else runs.push([t]);
-    }
-    for (const t of runs.filter((r) => r.length <= 2).flat()) {
-      const [fx, fz] = from(t);
-      // The strip is one tile wide, from the tile's edge outwards; its corners follow the land.
-      const across = [dir[1] !== 0 ? 1 : 0, dir[0] !== 0 ? 1 : 0];
-      for (let s = 0; s < LONG; s++) {
-        const quad = [];
-        for (const [u, v] of [[s, 0], [s + 1, 0], [s + 1, 1], [s, 1]]) {
-          const x = fx + dir[0] * u + across[0] * v;
-          const z = fz + dir[1] * u + across[1] * v;
-          quad.push([x, heightOf(x, z) + 0.02, z, u]);
-        }
-        for (const q of [0, 1, 2, 0, 2, 3]) {
-          const [x, y, z, u] = quad[q];
-          roadStrip.push(x, y, z);
-          const k = smooth((u - (LONG - 5)) / 5);
-          const cc = roadC.clone().lerp(grass, k);
-          roadCol.push(cc.r, cc.g, cc.b);
-        }
+  for (const { dir, from } of leavingRoads(zone, tiles)) {
+    const [fx, fz] = from;
+    // The strip is one tile wide, from the tile's edge outwards; its corners follow the land.
+    const across = [dir[1] !== 0 ? 1 : 0, dir[0] !== 0 ? 1 : 0];
+    for (let s = 0; s < LONG; s++) {
+      const quad = [];
+      for (const [u, v] of [[s, 0], [s + 1, 0], [s + 1, 1], [s, 1]]) {
+        const x = fx + dir[0] * u + across[0] * v;
+        const z = fz + dir[1] * u + across[1] * v;
+        quad.push([x, heightOf(x, z) + 0.02, z, u]);
+      }
+      for (const q of [0, 1, 2, 0, 2, 3]) {
+        const [x, y, z, u] = quad[q];
+        roadStrip.push(x, y, z);
+        const k = smooth((u - (LONG - 5)) / 5);
+        const cc = roadC.clone().lerp(grass, k);
+        roadCol.push(cc.r, cc.g, cc.b);
       }
     }
   }
@@ -160,9 +184,10 @@ export function buildOutskirts(zone, tiles, heightAt, rng, relief = null) {
   }
 
   // The zone's plants beyond its edge, thinning out with distance (the towns' houses and lamps stay in town).
-  // Around a town, the countryside's trees; round Bogotá, eucalyptus woods as on its hills.
+  // Around a town, the countryside's trees (or the relief's own: Cocora's wax palms); round Bogotá, eucalyptus woods
+  // as on its hills.
   const decor = zone.theme === 'town' ? [] : theme.decor.filter(([kind]) => kind !== 'house' && kind !== 'lamp');
-  const list = zone.style === 'bogota' ? [['pine', 0.09]] : decor.length ? decor : [['tree', 0.05]];
+  const list = relief?.spec.decor ?? (zone.style === 'bogota' ? [['pine', 0.09]] : decor.length ? decor : [['tree', 0.05]]);
   const spots = {};
   for (let x = -16; x < N + 16; x++) {
     for (let z = -16; z < N + 16; z++) {
