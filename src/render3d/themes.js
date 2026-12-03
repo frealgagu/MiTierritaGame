@@ -4,6 +4,7 @@
 //   grass: ground color. soil: the field's color. field: [kind, options, spacing] of what grows on it, or
 //   'water' / 'paving'. decor: [kind, chance per open tile, options] scattered over open grass.
 import * as THREE from 'three';
+import { waterMaterial } from './sky.js';
 import { plants } from './nature.js';
 
 const LUSH = 0x6fa548;
@@ -74,7 +75,16 @@ const grid = (farm, step, rng) => {
 };
 
 // The source's field: crops, animals on pasture, water or paving. Returns a Group (it is the farm station's model).
-export function fieldModel(zone, rng) {
+// (Phase 8) The animals of a pasture field (cows, sheep, pigs), which the map lets graze and wander: their kind and
+// how many. null for other fields.
+export function herdOf(zone) {
+  const f = themeOf(zone).field;
+  if (!Array.isArray(f) || f[3] !== 'pasture') return null;
+  return { kind: f[0], count: Math.max(2, Math.min(7, Math.round((zone.farm.w * zone.farm.h) / (f[2] * f[2] * 2.4)))) };
+}
+
+// herd: false leaves a pasture's animals out (the map adds them as animals that move, render3d/movers.js).
+export function fieldModel(zone, rng, { herd = true } = {}) {
   const t = themeOf(zone);
   const farm = zone.farm;
   const g = new THREE.Group();
@@ -85,7 +95,7 @@ export function fieldModel(zone, rng) {
     g.add(m);
   };
   if (t.field === 'water' || t.field?.[3] === 'paddy' || t.field?.[3] === 'shallow') {
-    const water = new THREE.Mesh(new THREE.BoxGeometry(farm.w - 0.2, 0.06, farm.h - 0.2), new THREE.MeshStandardMaterial({ color: t.water ?? t.soil, roughness: 0.15, metalness: 0.1 }));
+    const water = new THREE.Mesh(new THREE.BoxGeometry(farm.w - 0.2, 0.06, farm.h - 0.2, Math.ceil(farm.w * 2), 1, Math.ceil(farm.h * 2)), waterMaterial(t.water ?? t.soil, { amp: 0.02, scale: 2.5 }));
     water.position.set(farm.x + farm.w / 2, 0.02, farm.y + farm.h / 2);
     water.receiveShadow = true;
     g.add(water);
@@ -113,7 +123,7 @@ export function fieldModel(zone, rng) {
       g.add(plants('tuft', grid(farm, 0.5, rng), { leaf: 0x4f8a32 }));
       spots = spots.filter(() => rng() < 0.45);
     }
-    g.add(plants(kind, spots, options));
+    if (mode !== 'pasture' || herd) g.add(plants(kind, spots, options));
   }
   return g;
 }

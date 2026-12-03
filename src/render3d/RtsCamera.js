@@ -18,7 +18,7 @@ export class RtsCamera {
     this.start = { target: target.clone(), distance, yaw, pitch };
     this.goal = { target: target.clone(), distance, yaw, pitch };
     this.now = { target: target.clone(), distance, yaw, pitch };
-    this.limits = { minDistance: 6, maxDistance: 48, minPitch: 0.35, maxPitch: 1.35 };
+    this.limits = { minDistance: 6, maxDistance: 48, minPitch: 0.25, maxPitch: 1.35 };
     this.keys = new Set();
     this.pointers = new Map();
     this.mouse = null; // last pointer position for edge scrolling

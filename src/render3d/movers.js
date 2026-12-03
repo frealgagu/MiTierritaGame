@@ -67,6 +67,107 @@ const dogModel = () => {
   return g;
 };
 
+// (Phase 8) The pasture animals, with a head, ears or horns, a tail and legs: a cow (white with brown patches), a
+// sheep (a woolly ball with a dark face), a pig. Facing +x.
+const cowModel = () => {
+  const g = new THREE.Group();
+  const hide = tint(0xf2eee6);
+  const patch = tint(0x6b4a2e);
+  const dark = tint(0x3a2a20);
+  g.add(at(box(0.56, 0.26, 0.26, hide), 0, 0.36, 0));
+  g.add(at(box(0.22, 0.2, 0.27, patch), 0.04, 0.42, 0));
+  g.add(at(box(0.1, 0.12, 0.27, patch), -0.18, 0.4, 0));
+  g.add(at(box(0.16, 0.15, 0.16, hide), 0.34, 0.44, 0));
+  g.add(at(box(0.08, 0.08, 0.14, tint(0xe8a0a0)), 0.43, 0.4, 0));
+  for (const z of [-0.1, 0.1]) g.add(at(box(0.03, 0.08, 0.03, tint(0xe8e0c8)), 0.34, 0.55, z));
+  for (const z of [-0.11, 0.11]) g.add(at(box(0.05, 0.04, 0.08, patch), 0.3, 0.5, z * 1.3));
+  for (const x of [-0.2, 0.2]) for (const z of [-0.08, 0.08]) g.add(at(box(0.06, 0.24, 0.06, hide), x, 0.12, z));
+  g.add(at(box(0.03, 0.22, 0.03, dark), -0.3, 0.32, 0));
+  return g;
+};
+const sheepModel = () => {
+  const g = new THREE.Group();
+  const wool = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), tint(0xeeeae0));
+  wool.scale.set(1.3, 0.95, 1);
+  g.add(at(wool, 0, 0.3, 0));
+  g.add(at(box(0.13, 0.13, 0.11, tint(0x2a2420)), 0.25, 0.36, 0));
+  for (const z of [-0.08, 0.08]) g.add(at(box(0.04, 0.03, 0.07, tint(0x2a2420)), 0.22, 0.42, z));
+  for (const x of [-0.12, 0.12]) for (const z of [-0.07, 0.07]) g.add(at(box(0.04, 0.16, 0.04, tint(0x2a2420)), x, 0.08, z));
+  return g;
+};
+const pigModel = () => {
+  const g = new THREE.Group();
+  const pink = tint(0xe8a0a0);
+  g.add(at(box(0.42, 0.22, 0.24, pink), 0, 0.22, 0));
+  g.add(at(box(0.12, 0.15, 0.16, pink), 0.26, 0.25, 0));
+  g.add(at(box(0.04, 0.08, 0.1, tint(0xd88a8a)), 0.33, 0.23, 0));
+  for (const z of [-0.06, 0.06]) g.add(at(box(0.05, 0.05, 0.03, tint(0xd88a8a)), 0.24, 0.35, z));
+  for (const x of [-0.13, 0.13]) for (const z of [-0.07, 0.07]) g.add(at(box(0.05, 0.11, 0.05, pink), x, 0.055, z));
+  return g;
+};
+const ANIMALS = { chicken: chickenModel, dog: dogModel, cow: cowModel, sheep: sheepModel, pig: pigModel };
+
+// --- (Phase 8) Workers: a person at each built station and pickers in the field, at their work by day ---
+// All of them in five instanced meshes (legs, shirt, head, hat, tool), whatever their number.
+const PARTS = [
+  ['legs', new THREE.BoxGeometry(0.08, 0.2, 0.1), 0, 0.1, 0, false],
+  ['shirt', new THREE.BoxGeometry(0.14, 0.2, 0.12), 0, 0.3, 0, true],
+  ['head', new THREE.BoxGeometry(0.1, 0.1, 0.1), 0, 0.45, 0, true],
+  ['hat', new THREE.CylinderGeometry(0.11, 0.11, 0.025, 10), 0, 0.51, 0, false],
+  ['tool', new THREE.BoxGeometry(0.025, 0.36, 0.025), 0.1, 0.3, 0.06, false],
+];
+export class Workers {
+  constructor(scene, max = 80) {
+    this.max = max;
+    this.list = [];
+    const mats = { legs: tint(0x3a3a48), shirt: mat(0xffffff), head: mat(0xffffff), hat: tint(0xe8d49a), tool: MATS.wood };
+    this.meshes = PARTS.map(([name, geo, x, y, z, colored]) => {
+      const m = new THREE.InstancedMesh(geo, mats[name], max);
+      m.castShadow = true;
+      m.count = 0;
+      m.frustumCulled = false;
+      m.userData = { local: new THREE.Matrix4().makeTranslation(x, y, z), colored };
+      if (colored) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
+      scene.add(m);
+      return m;
+    });
+    this.base = new THREE.Matrix4();
+    this.bend = new THREE.Matrix4();
+    this.out = new THREE.Matrix4();
+    this.color = new THREE.Color();
+  }
+
+  // spots: [{ x, z, turn, shirt, skin, work: 'hoe' | 'pick' | 'carry' }].
+  set(spots) {
+    this.list = spots.slice(0, this.max);
+    this.list.forEach((w, k) => {
+      for (const m of this.meshes) {
+        if (!m.userData.colored) continue;
+        m.setColorAt(k, this.color.setHex(m === this.meshes[1] ? w.shirt : w.skin));
+        m.instanceColor.needsUpdate = true;
+      }
+    });
+    for (const m of this.meshes) m.count = this.list.length;
+  }
+
+  update(time, night) {
+    for (const m of this.meshes) m.visible = !night && this.list.length > 0;
+    if (night || !this.list.length) return;
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    this.list.forEach((w, k) => {
+      const t = time * (w.work === 'hoe' ? 3 : 1.6) + k * 1.7;
+      // Hoeing: bending forward and back; picking: a slow bow; carrying: walking a little back and forth.
+      const lean = w.work === 'carry' ? 0 : w.work === 'hoe' ? (Math.sin(t) * 0.5 + 0.5) * 0.45 : (Math.sin(t) * 0.5 + 0.5) * 0.3;
+      const step = w.work === 'carry' ? Math.sin(t * 0.5) * 0.35 : 0;
+      e.set(0, w.turn, -lean);
+      this.base.compose(new THREE.Vector3(w.x + Math.cos(w.turn) * step, w.work === 'carry' ? Math.abs(Math.sin(t * 4)) * 0.02 : 0, w.z - Math.sin(w.turn) * step), q.setFromEuler(e), new THREE.Vector3(1, 1, 1));
+      for (const m of this.meshes) m.setMatrixAt(k, this.out.multiplyMatrices(this.base, m.userData.local));
+    });
+    for (const m of this.meshes) m.instanceMatrix.needsUpdate = true;
+  }
+}
+
 // The zone's welcome sign: two posts and a board.
 export function signModel() {
   const g = new THREE.Group();
@@ -122,14 +223,16 @@ export function placeOn(obj, p, reverse = false) {
 // --- Wanderers: animals and people that walk about on open ground near a home spot ---
 const SKIN = [0xc68642, 0x8d5524, 0xe0ac69, 0xa86b3c];
 const SHIRTS = [0xd7263d, 0x2e6fd1, 0xe8b90f, 0x2fa36b, 0xf4efe6, 0xc8643b, 0x8e44ad];
-const SPEED = { chicken: 0.5, dog: 1, person: 0.6 };
+const SPEED = { chicken: 0.5, dog: 1, person: 0.6, cow: 0.22, sheep: 0.3, pig: 0.3 };
+const GRAZERS = new Set(['cow', 'sheep', 'pig']);
 export class Wanderers {
   // walkable(x, z): open ground to walk on. homes: [{ kind, x, z, reach }].
   constructor(scene, homes, walkable, rng) {
     this.walkable = walkable;
     this.rng = rng;
     this.list = homes.map((h, k) => {
-      const obj = bake(h.kind === 'chicken' ? chickenModel() : h.kind === 'dog' ? dogModel() : personModel(SHIRTS[k % SHIRTS.length], SKIN[k % SKIN.length]));
+      const obj = bake(ANIMALS[h.kind]?.() ?? personModel(SHIRTS[k % SHIRTS.length], SKIN[k % SKIN.length]));
+      obj.rotation.y = rng() * Math.PI * 2;
       obj.position.set(h.x, 0, h.z);
       scene.add(obj);
       return { ...h, obj, to: null, wait: rng() * 3 };
@@ -138,18 +241,21 @@ export class Wanderers {
 
   update(dt, night, time) {
     for (const w of this.list) {
-      // Chickens and people go indoors at night; the dog stays out.
-      w.obj.visible = !(night && w.kind !== 'dog');
+      // Chickens and people go indoors at night; the dog and the pasture animals stay out.
+      w.obj.visible = !(night && (w.kind === 'chicken' || w.kind === 'person'));
       if (!w.obj.visible) continue;
       if (w.wait > 0) {
         w.wait -= dt;
+        // Grazing while they stand: the head (the whole animal) dips to the grass now and then.
+        if (GRAZERS.has(w.kind)) w.obj.rotation.z = -Math.max(0, Math.sin(time * 0.9 + w.x * 3)) * 0.12;
         continue;
       }
+      w.obj.rotation.z = 0;
       if (!w.to) {
         for (let k = 0; k < 6 && !w.to; k++) {
           const x = w.x + (this.rng() - 0.5) * 2 * w.reach;
           const z = w.z + (this.rng() - 0.5) * 2 * w.reach;
-          if (this.walkable(x, z)) w.to = new THREE.Vector3(x, 0, z);
+          if (this.walkable(x, z, w)) w.to = new THREE.Vector3(x, 0, z);
         }
         if (!w.to) w.wait = 1;
         continue;
@@ -160,7 +266,7 @@ export class Wanderers {
       if (len <= step) {
         w.obj.position.copy(w.to);
         w.to = null;
-        w.wait = 0.5 + this.rng() * (w.kind === 'person' ? 2 : 3);
+        w.wait = GRAZERS.has(w.kind) ? 4 + this.rng() * 8 : 0.5 + this.rng() * (w.kind === 'person' ? 2 : 3);
       } else {
         w.obj.position.addScaledVector(d, step / len);
         w.obj.rotation.y = -Math.atan2(d.z, d.x);

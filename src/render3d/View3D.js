@@ -15,10 +15,12 @@ import { buildTileMap } from '../render/tileMap.js';
 import { ICON_FONT } from '../data/icons.js';
 import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
+import { EventArt3D } from './eventArt.js';
+import { Sky, WATER_TIME, waterMaterial } from './sky.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
 import { buildingModel } from './buildings.js';
 import { bake } from './bake.js';
-import { FiestaDecor3D, Rain, Sea, Wanderers, busModel, chivaModel, personModel, placeOn, rainAt, signModel } from './movers.js';
+import { FiestaDecor3D, Rain, Sea, Wanderers, Workers, busModel, chivaModel, personModel, placeOn, rainAt, signModel } from './movers.js';
 import { ROUTES } from '../data/routes.js';
 import { REGIONS_BY_ID, REGION_OF_ZONE } from '../data/regions.js';
 import { routeActive, routeCapacity, tripTimeOf } from '../sim/routes.js';
@@ -27,7 +29,7 @@ import { decorOn, today } from '../sim/fiestas.js';
 import { KEEPER_SPOT, ZONE_SIGN } from '../render/tileMap.js';
 import { statusIcon } from '../render/status.js';
 import { BULB, plants } from './nature.js';
-import { decorSpots, fieldModel, themeOf } from './themes.js';
+import { decorSpots, fieldModel, herdOf, themeOf } from './themes.js';
 
 const EVENT_DAYTIME = 40; // like the 2D map: event boards stay at 10:00 on day one
 const COLORS = { grass: 0x6fa548, road: 0xb08a5a, farm: 0x5d7f3a, plot: 0x8f7a55, building: 0xa89a80, plaza: 0xc9b99a, busway: 0x9a9a92, sea: 0x3f86b0, beach: 0xe3d3a0, rocks: 0x8d8a82 };
@@ -191,6 +193,9 @@ export class View3D {
     this.sun.shadow.bias = -0.0006;
     this.sun.target.position.set(N / 2, 0, N / 2);
     this.scene.add(this.hemi, this.sun, this.sun.target);
+    // (Phase 8) The sky dome, sun and moon, stars and clouds (render3d/sky.js).
+    this.skyDome = new Sky(this.scene, N, createRng(this.zone.seed + 3));
+    this.sunDir = new THREE.Vector3();
   }
 
   // The zone's tile map as a gently rolling ground, flat wherever something stands; the earth sides; mountains.
@@ -232,7 +237,7 @@ export class View3D {
     this.scene.add(base);
     // The sea around the island, and beyond the edge of the coast's zones (Cartagena, Buenaventura).
     if (this.zone.island || this.zone.sea || this.zone.walls?.sea) {
-      const sea = new THREE.Mesh(new THREE.PlaneGeometry(N * 8, N * 8), new THREE.MeshStandardMaterial({ color: this.zone.island ? 0x2fa6bd : 0x3a86a8, roughness: 0.2, metalness: 0.1 }));
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(N * 8, N * 8, 160, 160), waterMaterial(this.zone.island ? 0x2fa6bd : 0x3a86a8, { amp: 0.1, scale: 0.7, up: 'z' }));
       sea.rotation.x = -Math.PI / 2;
       sea.position.set(N / 2, -0.3, N / 2);
       sea.receiveShadow = true;
@@ -285,7 +290,7 @@ export class View3D {
     this.stations = {};
     const farm = this.zone.farm;
     // The source's field by theme (render3d/themes.js); the Finca keeps its coffee with cherries.
-    const field = () => (this.zone.theme === 'coffee' ? coffeeField(farm.w, farm.h, createRng(this.zone.seed + 1)) : fieldModel({ ...this.zone, farm: { ...farm, x: 0, y: 0 } }, createRng(this.zone.seed + 1)));
+    const field = () => (this.zone.theme === 'coffee' ? coffeeField(farm.w, farm.h, createRng(this.zone.seed + 1)) : fieldModel({ ...this.zone, farm: { ...farm, x: 0, y: 0 } }, createRng(this.zone.seed + 1), { herd: false }));
     this.addStation(farm.stationId, field, farm.x, farm.y, farm.w, farm.h, 'farm');
     for (const p of this.plots) this.addStation(p.stationId, (built) => (built ? buildingModel(p.stationId) : emptyPlot()), p.x, p.y, 3, 3, 'station');
     const wh = this.zone.warehouse;
@@ -319,6 +324,28 @@ export class View3D {
     v.model.position.z += v.z;
     v.model.traverse((o) => o.isMesh && (o.userData.station = id));
     this.scene.add(v.model);
+    this.workersDirty = true;
+  }
+
+  // (Phase 8) Who works where: one person at each built station, pacing by its door with a load; pickers or hoers in
+  // the source's field (not in a pasture, a pond or the town's square).
+  placeWorkers() {
+    this.workersDirty = false;
+    const SHIRT = [0xd7263d, 0x2e6fd1, 0xe8b90f, 0x2fa36b, 0xf4efe6, 0xc8643b, 0x8e44ad, 0x1f7a7a];
+    const SKIN = [0xc68642, 0x8d5524, 0xe0ac69, 0xa86b3c];
+    const spots = [];
+    for (const [id, v] of Object.entries(this.stations)) {
+      if (v.kind !== 'station' || !v.built) continue;
+      const k = spots.length;
+      spots.push({ x: v.x + 0.35, z: v.z + v.d - 0.3, turn: Math.PI / 2 + (k % 2 ? 0.4 : -0.4), shirt: SHIRT[k % SHIRT.length], skin: SKIN[k % SKIN.length], work: 'carry' });
+    }
+    const f = this.zone.farm;
+    const crop = Array.isArray(themeOf(this.zone).field) && !herdOf(this.zone) && !['paddy', 'shallow'].includes(themeOf(this.zone).field[3]);
+    if (crop) for (let k = 0; k < 3; k++) {
+      const n = spots.length;
+      spots.push({ x: f.x + f.w * (0.25 + k * 0.25), z: f.y + f.h * (k % 2 ? 0.35 : 0.65), turn: k * 2.1, shirt: SHIRT[n % SHIRT.length], skin: SKIN[n % SKIN.length], work: k === 1 ? 'hoe' : 'pick' });
+    }
+    this.workers.set(spots);
   }
 
   pickAt(x, y) {
@@ -474,10 +501,21 @@ export class View3D {
     if (zone.theme === 'town') for (let k = 0; k < 8; k++) homes.push({ kind: 'person', x: zone.farm.x + zone.farm.w / 2, z: zone.farm.y + zone.farm.h / 2, reach: 4 });
     else for (let k = 0; k < 4; k++) homes.push({ kind: 'chicken', x: wh.x - 1, z: wh.y + 1, reach: 2 });
     homes.push({ kind: 'dog', x: wh.x - 0.5, z: wh.y + wh.h + 0.5, reach: 3 });
-    this.wanderers = new Wanderers(this.scene, homes.filter((h) => walkable(h.x, h.z) || h.kind === 'person'), walkable, createRng(zone.seed + 7));
+    // (Phase 8) A pasture's animals graze and wander inside its field.
+    const herd = herdOf(zone);
+    const f = zone.farm;
+    const inField = (x, z) => x > f.x + 0.4 && x < f.x + f.w - 0.4 && z > f.y + 0.4 && z < f.y + f.h - 0.4;
+    const hrng = createRng(zone.seed + 9);
+    if (herd) for (let k = 0; k < herd.count; k++) homes.push({ kind: herd.kind, x: f.x + 0.6 + hrng() * (f.w - 1.2), z: f.y + 0.6 + hrng() * (f.h - 1.2), reach: Math.max(f.w, f.h) / 2, inField: true });
+    const walk = (x, z, h) => (h?.inField ? inField(x, z) : walkable(x, z));
+    this.wanderers = new Wanderers(this.scene, homes.filter((h) => h.inField || walkable(h.x, h.z) || h.kind === 'person'), walk, createRng(zone.seed + 7));
+    this.workers = new Workers(this.scene);
+    this.placeWorkers();
     this.rain = new Rain(this.scene);
     this.sea = new Sea(this.scene, zone.sea);
     this.fiesta = new FiestaDecor3D(this.scene, this);
+    // (Phase 8) What happens on an event board: the trouble, changing with each upgrade bought.
+    this.eventArt = this.game.state.event && !zone.season ? new EventArt3D(this, this.game.state) : null;
   }
 
   syncRoutes() {
@@ -608,6 +646,8 @@ export class View3D {
     this.sun.position.set(N / 2 + Math.cos(a) * N * 1.2, Math.max(up, 0.05) * N * 1.2 + 2, N / 2 + N * 0.45);
     const day = (this.day = THREE.MathUtils.smoothstep(up, -0.1, 0.25));
     const dusk = Math.max(0, 1 - Math.abs(up) * 4) * (up > -0.15 ? 1 : 0);
+    this.dusk = dusk;
+    this.sunDir.set(Math.cos(a), up, 0.35).normalize();
     const sky = (this.sky ??= new THREE.Color());
     sky.setHex(0x0f1a33).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.5);
     this.scene.background = sky;
@@ -633,11 +673,16 @@ export class View3D {
     this.animate(dt);
     const state = this.game.state;
     this.wanderers.update(dt, this.day < 0.5, this.time);
+    if (this.workersDirty) this.placeWorkers();
+    this.workers.update(this.time, this.day < 0.45);
     this.rain.update(dt, state.event || this.zone.season ? 0 : rainAt(clockOf(state)), this.cam.now.target, 14);
     if (this.refreshIn === 0.5) this.fiesta.sync(this.zone.decor ? new Set(this.zone.decor) : decorOn(today()));
     this.fiesta.update(dt, this.day);
     this.sea.update(this.time);
+    this.eventArt?.update(dt, this.time, state);
     this.light();
+    WATER_TIME.value = this.time;
+    this.skyDome.update(dt, this.camera, this.sunDir, this.day, this.dusk, this.sky);
     const g = this.guideId && this.stations[this.guideId];
     this.guide.visible = Boolean(g);
     if (g) this.guide.position.set(g.center.x, (g.kind === 'farm' ? 1.6 : 3.4) + Math.abs(Math.sin(this.time * 3)) * 0.4, g.center.z);

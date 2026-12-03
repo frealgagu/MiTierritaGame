@@ -92,3 +92,29 @@ test('baking a building merges its pieces without moving them, and keeps the mov
   assert.ok(mule.userData.sacks.parent, 'the sacks stay a part of their own');
   mule.userData.sacks.visible = false;
 });
+
+test('every event has its scene in 3D, and each upgrade bought changes it (v7.0.0)', async () => {
+  const THREE = await import('three');
+  const { EVENTS } = await import('../src/data/events.js');
+  const { EventArt3D, sceneKind } = await import('../src/render3d/eventArt.js');
+  for (const def of EVENTS) {
+    const zone = ZONE_LIST.find((z) => z.id === def.zone);
+    assert.ok(zone, `${def.id}: zone ${def.zone}`);
+    const stations = Object.fromEntries((def.stations ?? ['a']).map((id, k) => [id, { x: 4 + k * 3, z: 4, w: 2, d: 2, kind: 'station' }]));
+    const view = { scene: new THREE.Scene(), zone, stations };
+    const art = new EventArt3D(view, { event: { id: def.id } });
+    assert.equal(art.kind, sceneKind(def.id));
+    const looks = [];
+    for (let stage = 0; stage <= def.actions.length; stage++) {
+      art.update(0.016, 1, { research: def.actions.slice(0, stage).map((a) => a.id) });
+      assert.equal(art.stage, stage, def.id);
+      assert.ok(art.group.children.length > 0, `${def.id}: stage ${stage} shows something`);
+      let parts = 0;
+      art.group.traverse(() => parts++);
+      looks.push(parts);
+    }
+    assert.ok(new Set(looks).size > 1, `${def.id}: the scene changes with the upgrades`);
+    art.dispose();
+    assert.equal(view.scene.children.length, 0, def.id);
+  }
+});

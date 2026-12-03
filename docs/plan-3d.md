@@ -84,10 +84,16 @@ Finca 318 → 171, Bogotá 898 → 478; low quality 96 and 225. Still to do: mea
 
 3D as an optional beta, then the default once every zone is complete; then Pixi and `src/render` go.
 
-## Phase 8 — More detail (later)
+## Phase 8 — More detail (first pass done)
 
 Once every zone has its 3D view: each event's art on its board, richer models and materials (textures, more parts per building, animated
 workers), better water and sky, closer to the 2D art's level of detail.
+
+Done (before the first release, at the owner's request): each event's scene (`render3d/eventArt.js`: seven kinds of
+scene chosen by the event's id, changing with each upgrade bought), workers at the stations and in the fields,
+pasture animals that graze and wander, a sky dome with the sun, moon, stars and clouds (`render3d/sky.js`), water
+that rolls. Left for later: each event's own drawing where its kind of scene is not enough, more parts per building,
+textures.
 
 ## Decisions (the owner, 3 December 2026)
 
