@@ -13,10 +13,9 @@ import { Effects } from './Effects.js';
 import { FarmView, PlotView, WarehouseView } from './Stations.js';
 import { BuildingView } from './Buildings.js';
 import { ChivaView, JeepView, MuleView, TractomulaView, TransmilenioView } from './Carriers.js';
-import { Belts, GENERAL_SIDE, SEG_LANE, SEG_SIDE } from './Belts.js';
-import { productColors } from './pipeColors.js';
+import { Belts } from './Belts.js';
+import { BeltPlan } from './beltPlan.js';
 
-const BELT_HOLD = 1.5; // s a belt stays lit after carrying cargo (prevents flicker)
 import { Critters } from './Critters.js';
 import { iso } from './iso.js';
 import { pathLength, pointAt, pointAtDistance } from '../core/path.js';
@@ -25,7 +24,7 @@ import { DISPATCH, STATIONS_BY_ID } from '../data/stations.js';
 import { PRODUCTS } from '../data/products.js';
 import { BELT_LEVEL, dispatchCapacity, hasBelt, milestoneBoost } from '../sim/rules.js';
 import { ROAD_POS, zoneOf } from '../sim/chain.js';
-import { normalDest, warehouseCap } from '../sim/transport.js';
+import { warehouseCap } from '../sim/transport.js';
 import { dispatchMult, jeepCount } from '../sim/modifiers.js';
 import { jeepsOf, sellableStock } from '../sim/dispatch.js';
 import { clockOf } from '../sim/calendar.js';
@@ -554,37 +553,10 @@ export class Scene {
   syncMules(state) {
     const alive = new Set();
     const pos = ROAD_POS[this.zone.id];
-    // Belts (v4.3.1, visual only): segmented ones from belted station to target (next,
-    // combiner, or warehouse if last), plus general belt carrying unsold goods to warehouse.
-    // Each lights up while carrying cargo (and briefly after to avoid flicker).
-    const segs = (this.beltSegs ??= new Map());
-    const lastGeneral = (this.beltGeneral ??= new Map());
-    const belted = this.stationIds.filter((id) => state.stations[id] && pos[id] !== undefined && hasBelt(state.stations[id].transport.level));
-    for (const id of belted) {
-      const dest = normalDest(state, id);
-      const key = `${id}>${dest}`;
-      if (!segs.has(key) && pos[dest] !== undefined) segs.set(key, { from: id, a: pos[id], b: pos[dest], product: Object.keys(STATIONS_BY_ID[id].out)[0], last: -Infinity });
-    }
-    const crates = [];
-    const moving = [];
+    // Belts (v4.3.1, visual only; v7.0.0: render/beltPlan.js, shared with the 3D map).
+    const { belts, crates } = (this.beltPlan ??= new BeltPlan(this.zone, this.stationIds)).update(state, this.time);
     for (const m of state.mules) {
-      if (zoneOf(m.from) !== this.zone.id) continue;
-      if (hasBelt(state.stations[m.from].transport.level)) {
-        // Only outbound cargo appears on belt; return trip isn't drawn.
-        if (m.phase !== 'go') continue;
-        const general = m.to === 'warehouse' && normalDest(state, m.from) !== 'warehouse';
-        const key = general ? null : `${m.from}>${m.to}`;
-        if (general) lastGeneral.set(m.from, this.time);
-        else {
-          if (!segs.has(key) && pos[m.to] !== undefined) segs.set(key, { from: m.from, a: pos[m.from], b: pos[m.to], product: m.productId, last: -Infinity });
-          const seg = segs.get(key);
-          if (seg) seg.last = this.time;
-        }
-        const a = pos[m.from];
-        if (pos[m.to] === undefined) continue;
-        moving.push({ key, s: a + (pos[m.to] - a) * Math.min(m.t / m.duration, 1), productId: m.productId });
-        continue;
-      }
+      if (zoneOf(m.from) !== this.zone.id || hasBelt(state.stations[m.from].transport.level)) continue;
       alive.add(m.id);
       let view = this.mules.get(m.id);
       if (!view) {
@@ -602,32 +574,6 @@ export class Scene {
       view.setLoaded(going);
       view.place(p.gx, p.gy, p.dx * dir, p.dy * dir, this.time);
     }
-    // Lanes: crossing segmented belts step farther outward from road.
-    const colors = productColors(this.zone.id);
-    // Keep belted stations' lines: normal target and recently active ones (building an
-    // intermediate station retires old segment).
-    const normal = new Set(belted.map((id) => `${id}>${normalDest(state, id)}`));
-    const live = [...segs.entries()].filter(([key, x]) => belted.includes(x.from) && (normal.has(key) || this.time - x.last < 30)).sort((x, y) => Math.min(x[1].a, x[1].b) - Math.min(y[1].a, y[1].b));
-    const laneEnd = [];
-    const sideOf = {};
-    const belts = [];
-    for (const [key, x] of live) {
-      const lo = Math.min(x.a, x.b);
-      let lane = laneEnd.findIndex((e) => e <= lo + 0.05);
-      if (lane < 0) lane = laneEnd.length;
-      laneEnd[lane] = Math.max(x.a, x.b);
-      sideOf[key] = SEG_SIDE + lane * SEG_LANE;
-      belts.push({ a: x.a, b: x.b, side: sideOf[key], color: parseInt((colors[x.product] ?? '#6f777e').slice(1), 16), on: this.time - x.last < BELT_HOLD });
-    }
-    // General belt: from each belted non-final station to warehouse.
-    // Single shared belt starting at earliest station, lit from earliest active sender.
-    const feeders = belted.filter((id) => normalDest(state, id) !== 'warehouse');
-    if (feeders.length) {
-      belts.push({ a: Math.min(...feeders.map((id) => pos[id])), b: pos.warehouse, side: GENERAL_SIDE, color: null, on: false });
-      const sending = feeders.filter((id) => this.time - (lastGeneral.get(id) ?? -Infinity) < BELT_HOLD);
-      if (sending.length) belts.push({ a: Math.min(...sending.map((id) => pos[id])), b: pos.warehouse, side: GENERAL_SIDE, color: null, on: true });
-    }
-    for (const c of moving) crates.push({ s: c.s, side: c.key ? sideOf[c.key] ?? SEG_SIDE : GENERAL_SIDE, productId: c.productId });
     for (const [id, view] of this.mules) {
       if (alive.has(id)) continue;
       view.destroy({ children: true });

@@ -118,3 +118,27 @@ test('every event has its scene in 3D, and each upgrade bought changes it (v7.0.
     assert.equal(view.scene.children.length, 0, def.id);
   }
 });
+
+test('belts keep their lane round the bends, and the 3D belts take the 2D layout and colors (v7.0.0)', async () => {
+  const THREE = await import('three');
+  const { laneAt, bendsOf } = await import('../src/render/beltPlan.js');
+  const { Belts3D } = await import('../src/render3d/belts.js');
+  const road = [[0, 0], [10, 0], [10, 10]];
+  const lane = laneAt(road, 0.5);
+  // On the straight stretches the lane is 0.5 off the road, to its left (a crate keeps pace with where it would be on
+  // the road); at the corner it meets itself (mitered).
+  assert.ok(lane(5).z === 0.5 && Math.abs(lane(5).x - 5) < 0.3);
+  assert.ok(lane(15).x === 9.5 && Math.abs(lane(15).z - 5) < 0.3);
+  const c = lane(10);
+  assert.ok(Math.abs(c.x - 9.5) < 1e-9 && Math.abs(c.z - 0.5) < 1e-9);
+  assert.deepEqual(bendsOf(road, 2, 14), [2, 10, 14]);
+  const scene = new THREE.Scene();
+  const belts = new Belts3D(scene, road);
+  belts.setBelts([{ a: 1, b: 15, side: 0.3, color: 0x2f9e44, on: true }, { a: 1, b: 15, side: -0.3, color: null, on: false }]);
+  const colors = belts.band.geometry.getAttribute('color');
+  const green = new THREE.Color(0x2f9e44);
+  assert.ok([...Array(colors.count).keys()].some((i) => Math.abs(colors.getX(i) - green.r) < 1e-6 && Math.abs(colors.getY(i) - green.g) < 1e-6), 'the band takes its product color');
+  belts.update([{ s: 3, side: 0.3, productId: 'cafe' }], 1);
+  assert.equal(belts.crates.count, 1);
+  assert.ok(belts.marksLight.count > 0 && belts.marksDark.count === 0, 'marks run on the lit belt only');
+});

@@ -1,17 +1,14 @@
 import { Container, Graphics } from 'pixi.js';
 import { iso, shade } from './iso.js';
 import { OUTLINE } from './palette.js';
-import { pathLength, pointAtDistance } from '../core/path.js';
+import { pointAtDistance } from '../core/path.js';
 import { PRODUCTS } from '../data/products.js';
+import { SEG_SIDE, beltEnd } from './beltPlan.js';
 
-export const SEG_SIDE = 0.3; // tiles: segmented belts running beside the road (stepping farther out where they cross)
-export const SEG_LANE = 0.26; // tiles between adjacent segmented belt lanes
-export const GENERAL_SIDE = -0.3; // general belt, on the opposite side of the road (v4.3.1)
 const STEP = 0.2; // tiles between sampled points when drawing the belt
 const MARK_GAP = 0.5; // tiles between moving chevron marks on the belt
 const MARK_SPEED = 1.2; // tiles per second for chevron marks (purely visual)
 const MARK_STEP = 0.05; // tiles between precomputed points for moving marks
-const YARD_GAP = 0.6; // tiles before warehouse yard where belt terminates
 const GENERAL_COLOR = 0xcfd4d8; // general belt, silver (segmented ones take their product's color)
 const OFF = 0x5f6468; // an idle belt turns dark gray with just a hint of its color
 
@@ -35,7 +32,7 @@ export class Belts extends Container {
     // Last road segment (corner to warehouse door) crosses the yard, which is
     // also the Willys driveway: belt stops short beside the warehouse wall so
     // the jeep doesn't drive over it.
-    this.end = pathLength(road.slice(0, -1)) - YARD_GAP;
+    this.end = beltEnd(road);
     this.base = new Graphics();
     this.marks = new Graphics();
     this.crates = new Graphics();

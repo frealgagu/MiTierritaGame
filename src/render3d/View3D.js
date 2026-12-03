@@ -16,6 +16,8 @@ import { ICON_FONT } from '../data/icons.js';
 import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
 import { EventArt3D } from './eventArt.js';
+import { Belts3D } from './belts.js';
+import { BeltPlan } from '../render/beltPlan.js';
 import { Sky, WATER_TIME, waterMaterial } from './sky.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
 import { buildingModel } from './buildings.js';
@@ -380,14 +382,10 @@ export class View3D {
     const state = this.game.state;
     const pos = ROAD_POS[this.zone.id] ?? {};
     const alive = new Set();
-    const crates = [];
     for (const m of state.mules ?? []) {
       if (zoneOf(m.from) !== this.zone.id || pos[m.from] === undefined || pos[m.to] === undefined) continue;
-      // (Phase 4) From level 50 a station sends its goods by belt: crates ride it out; the way back is not drawn.
-      if (hasBelt(state.stations[m.from]?.transport.level ?? 0)) {
-        if (m.phase === 'go') crates.push({ key: `${m.from}>${m.to}`, a: pos[m.from], b: pos[m.to], f: Math.min(m.t / m.duration, 1) });
-        continue;
-      }
+      // From level 50 a station sends its goods by belt: crates ride it instead (render/beltPlan.js).
+      if (hasBelt(state.stations[m.from]?.transport.level ?? 0)) continue;
       alive.add(m.id);
       let view = this.mules.get(m.id);
       if (!view) {
@@ -410,7 +408,10 @@ export class View3D {
       this.scene.remove(view);
       this.mules.delete(id);
     }
-    this.syncBelts(crates);
+    // The belts, as the 2D map lays them out (lanes, product colors, the general belt, lit while carrying).
+    const { belts, crates } = this.beltPlan.update(state, this.time);
+    this.belts.setBelts(belts);
+    this.belts.update(crates, this.time);
     this.syncRoutes();
     const jeeps = jeepsOf(state, this.zone.id);
     this.jeeps.forEach((view, k) => {
@@ -490,9 +491,9 @@ export class View3D {
       this.scene.add(view);
       return { road, len: pathLength(road), phase: phase + i * 0.17, view };
     }));
-    // Belts and their crates.
-    this.belts = new Map();
-    this.crateMesh = null;
+    // Belts and their crates (render3d/belts.js).
+    this.beltPlan = new BeltPlan(zone, [zone.farm.stationId, ...this.plots.map((p) => p.stationId)]);
+    this.belts = new Belts3D(this.scene, zone.muleRoad);
     // Animals and people: chickens and a dog by the warehouse; townspeople in the towns.
     const tiles = this.tiles;
     const walkable = (x, z) => ['grass', 'plaza', 'farm'].includes(tiles[Math.floor(x)]?.[Math.floor(z)]);
@@ -557,49 +558,6 @@ export class View3D {
       const e = t * t * (3 - 2 * t);
       placeOn(b.view, pointAt(b.road, back ? 1 - e : e), back);
     }
-  }
-
-  // Belts (from level 50): a dark band from the station to where it sends, beside the mule path, each in its own
-  // lane, and a crate riding it for every load on its way.
-  syncBelts(crates) {
-    const road = this.zone.muleRoad;
-    for (const c of crates) {
-      if (this.belts.has(c.key)) continue;
-      const lane = 0.45 + this.belts.size * 0.12;
-      const lo = Math.min(c.a, c.b);
-      const hi = Math.max(c.a, c.b);
-      const spots = [];
-      for (let s = lo; s <= hi; s += 0.25) {
-        const p = pointAtDistance(road, s);
-        const d = Math.hypot(p.dx, p.dy) || 1;
-        spots.push([p.gx + (-p.dy / d) * lane, p.gy + (p.dx / d) * lane, 1, -Math.atan2(p.dy, p.dx)]);
-      }
-      const band = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.08, 0.2), MATS.metal, spots.length);
-      const m = new THREE.Matrix4();
-      spots.forEach(([x, z, , turn], k) => band.setMatrixAt(k, m.compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), new THREE.Vector3(1, 1, 1))));
-      band.receiveShadow = true;
-      this.scene.add(band);
-      this.belts.set(c.key, { lane, band });
-    }
-    // (Phase 6) All the crates in one instanced mesh: one draw call however many ride the belts.
-    const MAX = 400;
-    if (!this.crateMesh) {
-      this.crateMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 0.14, 0.14), MATS.sack, MAX);
-      this.crateMesh.castShadow = true;
-      this.crateMesh.frustumCulled = false;
-      this.scene.add(this.crateMesh);
-    }
-    const m = (this.m4 ??= new THREE.Matrix4());
-    const n = Math.min(MAX, crates.length);
-    for (let k = 0; k < n; k++) {
-      const c = crates[k];
-      const p = pointAtDistance(road, c.a + (c.b - c.a) * c.f);
-      const d = Math.hypot(p.dx, p.dy) || 1;
-      const lane = this.belts.get(c.key).lane;
-      this.crateMesh.setMatrixAt(k, m.makeTranslation(p.gx + (-p.dy / d) * lane, 0.2, p.gy + (p.dx / d) * lane));
-    }
-    this.crateMesh.count = n;
-    this.crateMesh.instanceMatrix.needsUpdate = true;
   }
 
   // Chimneys smoke and mill wheels turn (on built stations). (Phase 6) The puffs are one instanced mesh.
