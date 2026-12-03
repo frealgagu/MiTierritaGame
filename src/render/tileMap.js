@@ -2,6 +2,11 @@
 // renderer can read it without Pixi).
 import { createRng } from '../core/rng.js';
 
+// Zone welcome signboard (v3.12) beside the highway, and the zone keeper beside it (in Bogotá, v4.5, both shifted
+// `zone.signShift` tiles). Here so the 3D map can place them too.
+export const ZONE_SIGN = [18.9, 21.7];
+export const KEEPER_SPOT = [16.5, 22.8];
+
 // Tile terrain type from zone data. jeeps: Willys count (v3.9: with two,
 // highway widens by second lane).
 export function buildTileMap(zone, jeeps = 1) {

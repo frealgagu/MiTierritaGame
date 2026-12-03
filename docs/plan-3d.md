@@ -53,10 +53,14 @@ Done: `render3d/buildings.js`, 24 archetypes assigned by rules on each station's
 plain house; the sources are their fields), with smoke and turning wheels. Each station's own recipe, where the
 archetype is not enough, comes with Phase 8.
 
-## Phase 4 — What moves
+## Phase 4 — What moves (first pass done)
 
 Mules and belts, Willys and chivas, buses and boats, animals, pets, keepers, fiesta decorations, weather (rain),
 fireworks, smoke, event art.
+
+Done: `render3d/movers.js` (belts and crates, chivas and tractomulas, TransMilenio, wandering animals and people, the
+zone's sign and keeper, rain, fiesta decor and particles). Left: boats and whales, kites, the Christmas manger and
+the kings, the año viejo, the procession and the silleta, event art.
 
 ## Phase 5 — Interaction
 

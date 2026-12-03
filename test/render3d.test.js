@@ -51,3 +51,20 @@ test('every station has a building in 3D, and only a handful fall back to a plai
   assert.equal(warnings, 0, 'no material without a color');
   assert.ok(plain.length <= 10, `plain houses: ${plain.join(', ')}`);
 });
+
+test('the 3D rain falls when the 2D map rains, and the moving models build (v7.0.0)', async () => {
+  const { rainAt, chivaModel, busModel, personModel, signModel } = await import('../src/render3d/movers.js');
+  const { seasonOf } = await import('../src/sim/calendar.js');
+  let wet = 0;
+  for (let t = 0; t < 7680 * 2; t += 97) {
+    const r = rainAt(t);
+    assert.ok(r >= 0 && r <= 1);
+    if (r > 0) {
+      wet++;
+      assert.ok(['entrada', 'invierno'].includes(seasonOf(t).id), 'only in the wet seasons');
+    }
+  }
+  assert.ok(wet > 0);
+  assert.equal(rainAt(null), 0);
+  for (const m of [chivaModel(), chivaModel(true), busModel(), personModel(0xff0000, 0xc68642), signModel()]) assert.ok(m.children.length > 0);
+});

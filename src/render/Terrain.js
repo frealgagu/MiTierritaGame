@@ -2,14 +2,13 @@ import { Container, Graphics } from 'pixi.js';
 import { iso, isoPoly, mix, shade, depth } from './iso.js';
 import { PAL, OUTLINE } from './palette.js';
 import { createRng } from '../core/rng.js';
-import { buildTileMap } from './tileMap.js';
+import { buildTileMap, ZONE_SIGN } from './tileMap.js';
 
-export { buildTileMap };
+export { buildTileMap, ZONE_SIGN };
 import { box, gableRoof, shadow } from './procedural/shapes.js';
 
 const CLIFF = 46; // px height of diorama map skirt edge
 // Zone welcome signboard (v3.12) beside highway; no decoration placed there.
-export const ZONE_SIGN = [18.9, 21.7]; // (in Bogotá, v4.5, shifted `zone.signShift` tiles)
 const SIGN_CELLS = new Set(['18,20', '19,20', '18,21', '19,21', '18,22', '19,22', '17,21', '17,22', '16,22', '16,23', '17,23']); // and the zone keeper character
 
 export class Terrain {

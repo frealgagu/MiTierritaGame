@@ -9,14 +9,21 @@ import { EVENTS_BY_ID } from '../data/events.js';
 import { ROAD_POS, zoneOf } from '../sim/chain.js';
 import { jeepsOf } from '../sim/dispatch.js';
 import { clockOf, hourOf } from '../sim/calendar.js';
-import { pointAt, pointAtDistance } from '../core/path.js';
+import { pathLength, pointAt, pointAtDistance } from '../core/path.js';
 import { createRng } from '../core/rng.js';
 import { buildTileMap } from '../render/tileMap.js';
 import { ICON_FONT } from '../data/icons.js';
 import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
-import { MATS, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
+import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
 import { buildingModel } from './buildings.js';
+import { FiestaDecor3D, Rain, Wanderers, busModel, chivaModel, personModel, placeOn, rainAt, signModel } from './movers.js';
+import { ROUTES } from '../data/routes.js';
+import { REGIONS_BY_ID, REGION_OF_ZONE } from '../data/regions.js';
+import { routeActive, routeCapacity, tripTimeOf } from '../sim/routes.js';
+import { hasBelt } from '../sim/rules.js';
+import { decorOn, today } from '../sim/fiestas.js';
+import { KEEPER_SPOT, ZONE_SIGN } from '../render/tileMap.js';
 import { BULB, plants } from './nature.js';
 import { decorSpots, fieldModel, themeOf } from './themes.js';
 
@@ -77,6 +84,7 @@ export class View3D {
     this.mules = new Map();
     this.jeeps = [jeepModel(), jeepModel()];
     for (const j of this.jeeps) this.scene.add(j);
+    this.buildMovers();
     this.guide = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4), new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6b4a00 }));
     this.guide.rotation.x = Math.PI;
     this.guide.visible = false;
@@ -97,7 +105,8 @@ export class View3D {
     this.tap = (e) => {
       if (this.cam.dragged > 8 || e.button > 0) return;
       const id = this.pickAt(e.clientX, e.clientY);
-      if (id) this.onSelect(id);
+      if (id === 'keeper') this.onTalk(this.zone.id);
+      else if (id) this.onSelect(id);
       else this.onBackground();
     };
     this.renderer.domElement.addEventListener('pointerup', this.tap);
@@ -245,8 +254,10 @@ export class View3D {
   pickAt(x, y) {
     const r = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
-    const models = Object.values(this.stations).map((v) => v.model);
+    const models = [...Object.values(this.stations).map((v) => v.model), this.keeper, ...this.routes.map((r) => r.view)];
     const hit = this.ray.intersectObjects(models, true)[0];
+    if (hit?.object.userData.keeper) return 'keeper';
+    if (hit?.object.userData.route) return `route:${hit.object.userData.route}`;
     if (hit) return hit.object.userData.station;
     // Open ground inside a station's footprint picks it too (plots and fields are low).
     const p = this.cam.ground(x, y);
@@ -268,8 +279,14 @@ export class View3D {
     const state = this.game.state;
     const pos = ROAD_POS[this.zone.id] ?? {};
     const alive = new Set();
+    const crates = [];
     for (const m of state.mules ?? []) {
       if (zoneOf(m.from) !== this.zone.id || pos[m.from] === undefined || pos[m.to] === undefined) continue;
+      // (Phase 4) From level 50 a station sends its goods by belt: crates ride it out; the way back is not drawn.
+      if (hasBelt(state.stations[m.from]?.transport.level ?? 0)) {
+        if (m.phase === 'go') crates.push({ key: `${m.from}>${m.to}`, a: pos[m.from], b: pos[m.to], f: Math.min(m.t / m.duration, 1) });
+        continue;
+      }
       alive.add(m.id);
       let view = this.mules.get(m.id);
       if (!view) {
@@ -292,6 +309,8 @@ export class View3D {
       this.scene.remove(view);
       this.mules.delete(id);
     }
+    this.syncBelts(crates);
+    this.syncRoutes();
     const jeeps = jeepsOf(state, this.zone.id);
     this.jeeps.forEach((view, k) => {
       const j = jeeps[k];
@@ -309,6 +328,141 @@ export class View3D {
       const p = pointAt(road, f * f * (3 - 2 * f));
       view.position.set(p.gx, 0, p.gy);
       view.rotation.y = -Math.atan2(back ? -p.dy : p.dy, back ? -p.dx : p.dx);
+    });
+  }
+
+  // (Phase 4) What moves besides the mules and the Willys: routes, TransMilenio, belts, animals and people, the keeper,
+  // rain and the fiestas (render3d/movers.js).
+  buildMovers() {
+    const zone = this.zone;
+    const [sx, sy] = zone.signShift ?? [0, 0];
+    // The zone's sign and its keeper beside it (tap the keeper to hear them).
+    const sign = signModel();
+    sign.position.set(ZONE_SIGN[0] + sx, 0, ZONE_SIGN[1] + sy);
+    sign.rotation.y = Math.PI / 4;
+    this.scene.add(sign);
+    const region = REGIONS_BY_ID[REGION_OF_ZONE[zone.id]];
+    this.signLabel = document.createElement('div');
+    this.signLabel.className = 'tag3d sign3d';
+    this.signLabel.textContent = `${zone.icon ?? ''} ${zone.name}${region ? ` · ${region.icon} ${region.name}` : ''}`;
+    this.labels.append(this.signLabel);
+    this.keeper = personModel(0x2e6fa8, 0xc68642);
+    this.keeper.scale.setScalar(1.5);
+    this.keeper.position.set(KEEPER_SPOT[0] + sx, 0, KEEPER_SPOT[1] + sy);
+    this.keeper.traverse((o) => o.isMesh && (o.userData.keeper = true));
+    this.scene.add(this.keeper);
+    // The routes that leave or reach this zone: their chiva or tractomula and a sign to open them.
+    this.routes = ROUTES.filter((r) => zone.routes?.[r.id]).map((r) => {
+      const view = chivaModel(r.vehicle === 'Tractomula');
+      view.traverse((o) => o.isMesh && (o.userData.route = r.id));
+      this.scene.add(view);
+      const info = zone.routes[r.id];
+      const label = document.createElement('button');
+      label.type = 'button';
+      label.className = 'tag3d route3d';
+      label.textContent = `🚌 ${info.text}`;
+      label.addEventListener('click', () => this.onSelect(`route:${r.id}`));
+      this.labels.append(label);
+      return { def: r, road: info.road, sign: new THREE.Vector3(info.sign[0], 0.9, info.sign[1]), label, outgoing: r.from === zone.id, view };
+    });
+    // Bogotá's TransMilenio: two buses per lane, back and forth.
+    this.buses = (zone.transmilenio ?? []).flatMap((road, i) => [0, 0.5].map((phase) => {
+      const view = busModel();
+      this.scene.add(view);
+      return { road, len: pathLength(road), phase: phase + i * 0.17, view };
+    }));
+    // Belts and their crates.
+    this.belts = new Map();
+    this.crates = [];
+    // Animals and people: chickens and a dog by the warehouse; townspeople in the towns.
+    const tiles = this.tiles;
+    const walkable = (x, z) => ['grass', 'plaza', 'farm'].includes(tiles[Math.floor(x)]?.[Math.floor(z)]);
+    const wh = zone.warehouse;
+    const homes = [];
+    if (zone.theme === 'town') for (let k = 0; k < 8; k++) homes.push({ kind: 'person', x: zone.farm.x + zone.farm.w / 2, z: zone.farm.y + zone.farm.h / 2, reach: 4 });
+    else for (let k = 0; k < 4; k++) homes.push({ kind: 'chicken', x: wh.x - 1, z: wh.y + 1, reach: 2 });
+    homes.push({ kind: 'dog', x: wh.x - 0.5, z: wh.y + wh.h + 0.5, reach: 3 });
+    this.wanderers = new Wanderers(this.scene, homes.filter((h) => walkable(h.x, h.z) || h.kind === 'person'), walkable, createRng(zone.seed + 7));
+    this.rain = new Rain(this.scene);
+    this.fiesta = new FiestaDecor3D(this.scene, this);
+  }
+
+  syncRoutes() {
+    const state = this.game.state;
+    for (const rv of this.routes) {
+      const r = rv.def;
+      const st = state.routes?.[r.id];
+      const active = Boolean(st) && routeActive(state, r.id);
+      rv.active = active;
+      let pos = null;
+      let reverse = false;
+      if (active) {
+        const f = st.phase === 'idle' ? 0 : st.t / (tripTimeOf(state, r) / 2);
+        if (rv.outgoing) {
+          if (st.phase === 'idle') pos = 0;
+          else if (st.phase === 'go' && f < 0.4) pos = f / 0.4;
+          else if (st.phase === 'back' && f > 0.6) {
+            pos = 1 - (f - 0.6) / 0.4;
+            reverse = true;
+          }
+        } else if (st.phase === 'go' && f > 0.6) pos = (f - 0.6) / 0.4;
+        else if (st.phase === 'back' && f < 0.4) {
+          pos = 1 - f / 0.4;
+          reverse = true;
+        }
+      }
+      rv.view.visible = pos !== null;
+      if (pos === null) continue;
+      placeOn(rv.view, pointAt(rv.road, pos * pos * (3 - 2 * pos)), reverse);
+      rv.load = st.phase === 'go' ? st.load / routeCapacity(state, r.id) : 0;
+    }
+    const SPEED = 2.4;
+    const WAIT = 3;
+    for (const b of this.buses) {
+      const leg = b.len / SPEED + WAIT;
+      const f = (this.time / (2 * leg) + b.phase) % 1;
+      const back = f >= 0.5;
+      const t = Math.min(1, ((back ? f - 0.5 : f) * 2 * leg) / (leg - WAIT));
+      const e = t * t * (3 - 2 * t);
+      placeOn(b.view, pointAt(b.road, back ? 1 - e : e), back);
+    }
+  }
+
+  // Belts (from level 50): a dark band from the station to where it sends, beside the mule path, each in its own
+  // lane, and a crate riding it for every load on its way.
+  syncBelts(crates) {
+    const road = this.zone.muleRoad;
+    for (const c of crates) {
+      if (this.belts.has(c.key)) continue;
+      const lane = 0.45 + this.belts.size * 0.12;
+      const lo = Math.min(c.a, c.b);
+      const hi = Math.max(c.a, c.b);
+      const spots = [];
+      for (let s = lo; s <= hi; s += 0.25) {
+        const p = pointAtDistance(road, s);
+        const d = Math.hypot(p.dx, p.dy) || 1;
+        spots.push([p.gx + (-p.dy / d) * lane, p.gy + (p.dx / d) * lane, 1, -Math.atan2(p.dy, p.dx)]);
+      }
+      const band = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.08, 0.2), MATS.metal, spots.length);
+      const m = new THREE.Matrix4();
+      spots.forEach(([x, z, , turn], k) => band.setMatrixAt(k, m.compose(new THREE.Vector3(x, 0.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), new THREE.Vector3(1, 1, 1))));
+      band.receiveShadow = true;
+      this.scene.add(band);
+      this.belts.set(c.key, { lane, band });
+    }
+    while (this.crates.length < crates.length) {
+      const crate = box(0.18, 0.14, 0.14, MATS.sack);
+      this.scene.add(crate);
+      this.crates.push(crate);
+    }
+    this.crates.forEach((crate, k) => {
+      const c = crates[k];
+      crate.visible = Boolean(c);
+      if (!c) return;
+      const p = pointAtDistance(road, c.a + (c.b - c.a) * c.f);
+      const d = Math.hypot(p.dx, p.dy) || 1;
+      const lane = this.belts.get(c.key).lane;
+      crate.position.set(p.gx + (-p.dy / d) * lane, 0.2, p.gy + (p.dx / d) * lane);
     });
   }
 
@@ -352,7 +506,7 @@ export class View3D {
     const up = Math.sin(a);
     const N = this.N;
     this.sun.position.set(N / 2 + Math.cos(a) * N * 1.2, Math.max(up, 0.05) * N * 1.2 + 2, N / 2 + N * 0.45);
-    const day = THREE.MathUtils.smoothstep(up, -0.1, 0.25);
+    const day = (this.day = THREE.MathUtils.smoothstep(up, -0.1, 0.25));
     const dusk = Math.max(0, 1 - Math.abs(up) * 4) * (up > -0.15 ? 1 : 0);
     const sky = (this.sky ??= new THREE.Color());
     sky.setHex(0x0f1a33).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.5);
@@ -376,6 +530,11 @@ export class View3D {
     this.cam.update(dt);
     this.syncMovers();
     this.animate(dt);
+    const state = this.game.state;
+    this.wanderers.update(dt, this.day < 0.5, this.time);
+    this.rain.update(dt, state.event || this.zone.season ? 0 : rainAt(clockOf(state)), this.cam.now.target, 14);
+    if (this.refreshIn === 0.5) this.fiesta.sync(this.zone.decor ? new Set(this.zone.decor) : decorOn(today()));
+    this.fiesta.update(dt, this.day);
     this.light();
     const g = this.guideId && this.stations[this.guideId];
     this.guide.visible = Boolean(g);
@@ -389,6 +548,14 @@ export class View3D {
     const W = this.host.clientWidth;
     const H = this.host.clientHeight;
     const p = (this.v3 ??= new THREE.Vector3());
+    const put = (el, at, show = true) => {
+      p.copy(at).project(this.camera);
+      el.hidden = !show || p.z > 1;
+      if (!el.hidden) el.style.transform = `translate(-50%, -50%) translate(${((p.x + 1) / 2) * W}px, ${((1 - p.y) / 2) * H}px)`;
+    };
+    const near = this.cam.now.distance < 24;
+    put(this.signLabel, (this.signAt ??= new THREE.Vector3(ZONE_SIGN[0] + (this.zone.signShift?.[0] ?? 0), 1.2, ZONE_SIGN[1] + (this.zone.signShift?.[1] ?? 0))), near);
+    for (const rv of this.routes) put(rv.label, rv.sign, rv.active);
     const state = this.game.state;
     // From far away over a big zone (Bogotá's) only the selected and the guided station keep their label.
     const far = this.N > 26 && this.cam.now.distance > 32;

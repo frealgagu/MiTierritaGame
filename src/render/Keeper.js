@@ -9,12 +9,13 @@ import { iso } from './iso.js';
 import { FONT } from './palette.js';
 import { shadow } from './procedural/shapes.js';
 import { PEOPLE } from '../data/lore.js';
+import { KEEPER_SPOT } from './tileMap.js';
 
 const THIN = { width: 1, color: 0x3a2418, alpha: 0.7 };
 // Distinct shirt color per zone so everyone doesn't look alike.
 const SHIRTS = [0xd7263d, 0x2e6fd1, 0x2fa36b, 0xf2b705, 0x8e44ad, 0xf07f1d];
 // Standing spot: left of zone sign (see Terrain: ZONE_SIGN).
-export const KEEPER_SPOT = [16.5, 22.8];
+export { KEEPER_SPOT };
 
 export class KeeperView extends Container {
   constructor(zoneId, index = 0) {

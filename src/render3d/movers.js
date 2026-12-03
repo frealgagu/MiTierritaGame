@@ -1,0 +1,338 @@
+// What moves on the 3D map (v7.0.0, phase 4 of docs/plan-3d.md), besides the mules and the Willys: the chivas and
+// tractomulas of the routes between zones, Bogotá's TransMilenio, conveyor belts with their crates, animals and
+// people wandering, the zone keeper with the zone's sign, rain in the wet seasons, and the fiestas' decorations with
+// their fireworks, confetti, hearts and notes. Low-poly parts from render3d/models.js; the rules (when a chiva shows,
+// when it rains, which decorations a date has) are the 2D map's own (render/Scene.js, render/Weather.js,
+// sim/fiestas.js).
+import * as THREE from 'three';
+import { MATS, at, box, cyl, mat } from './models.js';
+import { plants } from './nature.js';
+import { pathLength, pointAt, pointAtDistance } from '../core/path.js';
+import { seasonOf } from '../sim/calendar.js';
+
+const tinted = new Map();
+const tint = (c) => (tinted.has(c) ? tinted.get(c) : (tinted.set(c, mat(c)), tinted.get(c)));
+const STRIPES = [0xd23a4a, 0xf2c230, 0x2e6fa8, 0x3f8f4f];
+
+// --- Models ---
+
+// A chiva (the colorful rural bus) or a tractomula, facing +x.
+export function chivaModel(truck = false) {
+  const g = new THREE.Group();
+  if (truck) {
+    g.add(at(box(0.4, 0.4, 0.42, tint(0xd23a4a)), 0.45, 0.3, 0));
+    g.add(at(box(0.9, 0.42, 0.44, MATS.metal), -0.25, 0.33, 0));
+  } else {
+    g.add(at(box(1.1, 0.38, 0.46, MATS.wall), 0, 0.33, 0));
+    STRIPES.forEach((c, i) => g.add(at(box(1.12, 0.05, 0.47, tint(c)), 0, 0.18 + i * 0.07, 0)));
+    g.add(at(box(1.15, 0.05, 0.5, tint(0xd23a4a)), 0, 0.54, 0));
+    g.add(at(box(0.8, 0.12, 0.4, MATS.sack), -0.1, 0.62, 0));
+  }
+  for (const x of [-0.35, 0.35]) for (const z of [-0.23, 0.23]) {
+    const wheel = cyl(0.11, 0.11, 0.07, MATS.tire, 8);
+    wheel.rotation.x = Math.PI / 2;
+    g.add(at(wheel, x, 0.11, z));
+  }
+  return g;
+}
+
+// TransMilenio's red articulated bus.
+export function busModel() {
+  const g = new THREE.Group();
+  g.add(at(box(1.6, 0.4, 0.45, tint(0xc62828)), 0, 0.33, 0));
+  g.add(at(box(1.62, 0.12, 0.46, MATS.window), 0, 0.42, 0));
+  return g;
+}
+
+// A person (shirt and skin colors), a chicken, a dog.
+export function personModel(shirt, skin) {
+  const g = new THREE.Group();
+  g.add(at(box(0.08, 0.2, 0.1, MATS.muleDark), 0, 0.1, 0));
+  g.add(at(box(0.14, 0.2, 0.12, tint(shirt)), 0, 0.3, 0));
+  g.add(at(box(0.1, 0.1, 0.1, tint(skin)), 0, 0.45, 0));
+  return g;
+}
+const chickenModel = () => {
+  const g = new THREE.Group();
+  g.add(at(box(0.14, 0.1, 0.09, MATS.wall), 0, 0.09, 0));
+  g.add(at(box(0.05, 0.05, 0.05, tint(0xd23a4a)), 0.08, 0.16, 0));
+  return g;
+};
+const dogModel = () => {
+  const g = new THREE.Group();
+  g.add(at(box(0.3, 0.12, 0.1, tint(0x8a5a33)), 0, 0.17, 0));
+  g.add(at(box(0.1, 0.1, 0.09, tint(0x8a5a33)), 0.18, 0.24, 0));
+  for (const x of [-0.1, 0.1]) g.add(at(box(0.04, 0.11, 0.08, tint(0x6b4a2e)), x, 0.06, 0));
+  return g;
+};
+
+// The zone's welcome sign: two posts and a board.
+export function signModel() {
+  const g = new THREE.Group();
+  for (const x of [-0.45, 0.45]) g.add(at(box(0.07, 0.8, 0.07, MATS.wood), x, 0.4, 0));
+  g.add(at(box(1.1, 0.4, 0.06, MATS.woodLight), 0, 0.7, 0));
+  return g;
+}
+
+// --- Moving along a path, facing where it goes ---
+export function placeOn(obj, p, reverse = false) {
+  obj.position.set(p.gx, 0, p.gy);
+  const dx = reverse ? -p.dx : p.dx;
+  const dy = reverse ? -p.dy : p.dy;
+  if (dx || dy) obj.rotation.y = -Math.atan2(dy, dx);
+}
+
+// --- Wanderers: animals and people that walk about on open ground near a home spot ---
+const SKIN = [0xc68642, 0x8d5524, 0xe0ac69, 0xa86b3c];
+const SHIRTS = [0xd7263d, 0x2e6fd1, 0xe8b90f, 0x2fa36b, 0xf4efe6, 0xc8643b, 0x8e44ad];
+const SPEED = { chicken: 0.5, dog: 1, person: 0.6 };
+export class Wanderers {
+  // walkable(x, z): open ground to walk on. homes: [{ kind, x, z, reach }].
+  constructor(scene, homes, walkable, rng) {
+    this.walkable = walkable;
+    this.rng = rng;
+    this.list = homes.map((h, k) => {
+      const obj = h.kind === 'chicken' ? chickenModel() : h.kind === 'dog' ? dogModel() : personModel(SHIRTS[k % SHIRTS.length], SKIN[k % SKIN.length]);
+      obj.position.set(h.x, 0, h.z);
+      scene.add(obj);
+      return { ...h, obj, to: null, wait: rng() * 3 };
+    });
+  }
+
+  update(dt, night, time) {
+    for (const w of this.list) {
+      // Chickens and people go indoors at night; the dog stays out.
+      w.obj.visible = !(night && w.kind !== 'dog');
+      if (!w.obj.visible) continue;
+      if (w.wait > 0) {
+        w.wait -= dt;
+        continue;
+      }
+      if (!w.to) {
+        for (let k = 0; k < 6 && !w.to; k++) {
+          const x = w.x + (this.rng() - 0.5) * 2 * w.reach;
+          const z = w.z + (this.rng() - 0.5) * 2 * w.reach;
+          if (this.walkable(x, z)) w.to = new THREE.Vector3(x, 0, z);
+        }
+        if (!w.to) w.wait = 1;
+        continue;
+      }
+      const d = w.to.clone().sub(w.obj.position);
+      const len = d.length();
+      const step = SPEED[w.kind] * dt;
+      if (len <= step) {
+        w.obj.position.copy(w.to);
+        w.to = null;
+        w.wait = 0.5 + this.rng() * (w.kind === 'person' ? 2 : 3);
+      } else {
+        w.obj.position.addScaledVector(d, step / len);
+        w.obj.rotation.y = -Math.atan2(d.z, d.x);
+        w.obj.position.y = Math.abs(Math.sin(time * 14 + w.x)) * 0.02;
+      }
+    }
+  }
+}
+
+// --- Rain (the 2D map's showers: render/Weather.js rainAt), falling around the camera's target ---
+const RAIN = { entrada: { base: 0.6, from: 0.35 }, invierno: { base: 1, from: -0.35 } };
+export function rainAt(playTime) {
+  if (playTime === null) return 0;
+  const r = RAIN[seasonOf(playTime).id];
+  if (!r) return 0;
+  const wave = (Math.sin(playTime / 41) + Math.sin(playTime / 67 + 1.3)) / 2;
+  return r.base * Math.min(1, Math.max(0, (wave - r.from) / 0.3));
+}
+export class Rain {
+  constructor(scene, count = 900) {
+    this.count = count;
+    this.pos = new Float32Array(count * 6);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xcfe0ee, transparent: true, opacity: 0.5 }));
+    this.lines.frustumCulled = false;
+    this.lines.visible = false;
+    scene.add(this.lines);
+    this.drops = Array.from({ length: count }, () => ({ x: 0, y: -1, z: 0 }));
+    this.amount = 0;
+  }
+
+  update(dt, target, center, radius) {
+    this.amount += (target - this.amount) * Math.min(1, dt * 0.8);
+    const n = Math.floor(this.count * this.amount);
+    this.lines.visible = n > 0;
+    if (!n) return;
+    for (let i = 0; i < this.count; i++) {
+      const d = this.drops[i];
+      if (i >= n) {
+        this.pos.fill(0, i * 6, i * 6 + 6);
+        continue;
+      }
+      d.y -= dt * 14;
+      if (d.y < 0) {
+        d.x = center.x + (Math.random() - 0.5) * radius * 2;
+        d.z = center.z + (Math.random() - 0.5) * radius * 2;
+        d.y = 6 + Math.random() * 6;
+      }
+      this.pos.set([d.x, d.y, d.z, d.x + 0.05, d.y + 0.35, d.z], i * 6);
+    }
+    this.lines.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// --- Fiestas: decorations by kind (sim/fiestas.js decorOn) and their particles ---
+const BULBS = [0xe53935, 0x43a047, 0xfdd835, 0x1e88e5, 0xffffff, 0xff7043];
+const TRICOLOR = [0xfcd116, 0x003893, 0xce1126];
+export class FiestaDecor3D {
+  constructor(scene, view) {
+    this.scene = scene;
+    this.view = view; // the View3D: its zone, stations, rng and path helpers
+    this.group = new THREE.Group();
+    scene.add(this.group);
+    this.key = null;
+    this.glow = []; // materials lit at night
+    this.points = null;
+    this.parts = [];
+    this.kinds = new Set();
+  }
+
+  // Rebuilds when the decoration set or the built stations change.
+  sync(decor) {
+    const v = this.view;
+    const built = Object.entries(v.stations).filter(([, s]) => s.built && s.kind !== 'farm').map(([id]) => id);
+    const key = `${[...decor].sort().join(',')}|${built.sort().join(',')}`;
+    if (key === this.key) return;
+    this.key = key;
+    this.group.clear();
+    this.glow = [];
+    this.kinds = decor;
+    if (!decor.size) return;
+    const zone = v.zone;
+    const road = zone.muleRoad;
+    const len = pathLength(road);
+    const along = (step, side = 0.65) => {
+      const out = [];
+      for (let s = 0.8, k = 0; s < len - 0.4; s += step, k++) {
+        const p = pointAtDistance(road, s);
+        const d = Math.hypot(p.dx, p.dy) || 1;
+        const sd = k % 2 ? side : -side;
+        out.push([p.gx + (-p.dy / d) * sd, p.gy + (p.dx / d) * sd, 1, 0]);
+      }
+      return out;
+    };
+    // Bunting over every building: colored bulbs (lights), paper pennants (streamers) or tricolor (flags).
+    const bunting = decor.has('lights') ? BULBS : decor.has('flags') ? TRICOLOR : decor.has('streamers') ? STRIPES : null;
+    if (bunting) {
+      const lit = decor.has('lights');
+      bunting.forEach((c, i) => {
+        const m = lit ? mat(c, { emissive: c, emissiveIntensity: 0 }) : tint(c);
+        if (lit) this.glow.push(m);
+        const spots = [];
+        for (const id of built) {
+          const s = v.stations[id];
+          for (let k = i; k < 12; k += bunting.length) spots.push([s.x + 0.25 + (k / 12) * (s.w - 0.5), s.z + s.d - 0.15, 1, 0, 1.55 - Math.sin((k / 11) * Math.PI) * 0.25]);
+        }
+        const g = new THREE.Group();
+        const geo = lit ? new THREE.SphereGeometry(0.06, 6, 4) : new THREE.ConeGeometry(0.08, 0.16, 3);
+        const mesh = new THREE.InstancedMesh(geo, m, spots.length);
+        const mx = new THREE.Matrix4();
+        spots.forEach(([x, z, , , y], k) => mesh.setMatrixAt(k, mx.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(lit ? 0 : Math.PI, 0, 0)), new THREE.Vector3(1, 1, 1))));
+        g.add(mesh);
+        this.group.add(g);
+      });
+    }
+    if (decor.has('candles')) {
+      const flame = mat(0xffd27a, { emissive: 0xffa726, emissiveIntensity: 0 });
+      this.glow.push(flame);
+      const spots = along(1.2).map(([x, z]) => [x, z]);
+      const wax = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 6), tint(0xfafafa), spots.length);
+      const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 6, 4), flame, spots.length);
+      const mx = new THREE.Matrix4();
+      spots.forEach(([x, z], k) => {
+        wax.setMatrixAt(k, mx.makeTranslation(x, 0.11, z));
+        mesh.setMatrixAt(k, mx.makeTranslation(x, 0.27, z));
+      });
+      this.group.add(wax, mesh);
+    }
+    if (decor.has('pumpkins')) {
+      const pumpkin = mat(0xfb8c00, { emissive: 0xff8a00, emissiveIntensity: 0 });
+      this.glow.push(pumpkin);
+      const spots = along(2.2);
+      const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 8, 6), pumpkin, spots.length);
+      const mx = new THREE.Matrix4();
+      spots.forEach(([x, z], k) => mesh.setMatrixAt(k, mx.compose(new THREE.Vector3(x, 0.12, z), new THREE.Quaternion(), new THREE.Vector3(1.2, 0.85, 1.2))));
+      this.group.add(mesh);
+    }
+    if (decor.has('flowers') || decor.has('silleta')) this.group.add(plants('bush', along(1.6), { leaf: 0x4e8a33, flower: 0xe91e63 }));
+    if (decor.has('palms')) this.group.add(plants('agave', along(2.4), { leaf: 0xc0ca33 }));
+    if (decor.has('tree') || decor.has('manger')) {
+      const wh = zone.warehouse;
+      const tree = plants('pine', [[wh.x - 1, wh.y + wh.h + 1, 1.3, 0]]);
+      this.group.add(tree);
+      const star = mat(0xfdd835, { emissive: 0xfdd835, emissiveIntensity: 0 });
+      this.glow.push(star);
+      this.group.add(at(new THREE.Mesh(new THREE.OctahedronGeometry(0.18), star), wh.x - 1, 3.1, wh.y + wh.h + 1));
+    }
+    // Particles: fireworks at night; confetti, talc, hearts and notes over the paths; kites by day.
+    this.parts = [];
+    if (!this.points) {
+      const geo = new THREE.BufferGeometry();
+      this.ppos = new Float32Array(600 * 3);
+      this.pcol = new Float32Array(600 * 3);
+      geo.setAttribute('position', new THREE.BufferAttribute(this.ppos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(this.pcol, 3));
+      this.points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.16, vertexColors: true }));
+      this.points.frustumCulled = false;
+      this.scene.add(this.points);
+    }
+  }
+
+  update(dt, day) {
+    for (const m of this.glow) m.emissiveIntensity = day < 0.5 ? 1.2 : 0;
+    if (!this.points) return;
+    const k = this.kinds;
+    const v = this.view;
+    const road = v.zone.muleRoad;
+    const spawn = (n, make) => {
+      for (let i = 0; i < n && this.parts.length < 600; i++) this.parts.push(make());
+    };
+    const onPath = (y) => {
+      const p = pointAt(road, Math.random());
+      return new THREE.Vector3(p.gx + (Math.random() - 0.5) * 3, y, p.gy + (Math.random() - 0.5) * 3);
+    };
+    if (k.has('fireworks') && day < 0.5 && Math.random() < dt * 0.8) {
+      const c = new THREE.Color(BULBS[Math.floor(Math.random() * BULBS.length)]);
+      const o = new THREE.Vector3(v.N * (0.3 + Math.random() * 0.4), 8 + Math.random() * 4, v.N * (0.3 + Math.random() * 0.4));
+      spawn(40, () => {
+        const a = Math.random() * Math.PI * 2;
+        const b = Math.random() * Math.PI;
+        const s = 2.5 + Math.random();
+        return { p: o.clone(), v: new THREE.Vector3(Math.cos(a) * Math.sin(b) * s, Math.cos(b) * s, Math.sin(a) * Math.sin(b) * s), c, life: 1.6, g: 2 };
+      });
+    }
+    if (k.has('confetti') && Math.random() < dt * 20) spawn(1, () => ({ p: onPath(5), v: new THREE.Vector3(0, -1, 0), c: new THREE.Color(BULBS[Math.floor(Math.random() * BULBS.length)]), life: 5, g: 0, wobble: true }));
+    if (k.has('talc') && day >= 0.5 && Math.random() < dt * 10) spawn(1, () => ({ p: onPath(0.2), v: new THREE.Vector3(0, 0.6, 0), c: new THREE.Color(0xffffff), life: 2.5, g: 0 }));
+    if (k.has('hearts') && Math.random() < dt * 4) spawn(1, () => ({ p: onPath(0.4), v: new THREE.Vector3(0, 0.7, 0), c: new THREE.Color(0xe53935), life: 3, g: 0, wobble: true }));
+    if (k.has('notes') && Math.random() < dt * 4) spawn(1, () => ({ p: onPath(0.4), v: new THREE.Vector3(0, 0.7, 0), c: new THREE.Color(0x3a2418), life: 3, g: 0, wobble: true }));
+    this.parts = this.parts.filter((q) => (q.life -= dt) > 0);
+    for (let i = 0; i < 600; i++) {
+      const q = this.parts[i];
+      if (!q) {
+        this.ppos[i * 3 + 1] = -100;
+        continue;
+      }
+      q.v.y -= q.g * dt;
+      q.p.addScaledVector(q.v, dt);
+      if (q.wobble) q.p.x += Math.sin(q.life * 5) * dt * 0.4;
+      this.ppos.set([q.p.x, q.p.y, q.p.z], i * 3);
+      const fade = Math.min(1, q.life);
+      this.pcol.set([q.c.r * fade, q.c.g * fade, q.c.b * fade], i * 3);
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
+    this.points.geometry.attributes.color.needsUpdate = true;
+  }
+
+  dispose() {
+    this.group.clear();
+    if (this.points) this.scene.remove(this.points);
+  }
+}
