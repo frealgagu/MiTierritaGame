@@ -142,3 +142,17 @@ test('belts keep their lane round the bends, and the 3D belts take the 2D layout
   assert.equal(belts.crates.count, 1);
   assert.ok(belts.marksLight.count > 0 && belts.marksDark.count === 0, 'marks run on the lit belt only');
 });
+
+test('the land goes on round every zone but the island, meeting its edge with no seam (v7.0.0)', async () => {
+  const { buildOutskirts } = await import('../src/render3d/outskirts.js');
+  for (const zone of ZONE_LIST.filter((z) => !z.island)) {
+    const tiles = buildTileMap(zone);
+    const heightAt = (x, z) => (x + z) * 0.001;
+    const { group, heightOf, coast } = buildOutskirts(zone, tiles, heightAt, createRng(1));
+    assert.ok(group.children.length >= 2, zone.id);
+    for (let t = 0; t <= zone.size; t += 5) assert.equal(heightOf(zone.size, t), heightAt(zone.size, t), `${zone.id}: the edge matches`);
+    const far = zone.size * 2;
+    if (!coast) assert.ok(heightOf(-far / 2, -far / 2) > 1, `${zone.id}: the land rises towards the mountains`);
+    else assert.ok(heightOf(-3, zone.size / 2) < -0.3, `${zone.id}: the land runs down into the sea`);
+  }
+});

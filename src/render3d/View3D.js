@@ -17,6 +17,7 @@ import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
 import { EventArt3D } from './eventArt.js';
 import { Belts3D } from './belts.js';
+import { buildOutskirts } from './outskirts.js';
 import { BeltPlan } from '../render/beltPlan.js';
 import { Sky, WATER_TIME, waterMaterial } from './sky.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
@@ -234,9 +235,15 @@ export class View3D {
     this.ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: this.zone.island ? 0xe3d3a0 : 0x7a5a3a, roughness: 1 }));
-    base.position.set(N / 2, -1.26, N / 2);
-    this.scene.add(base);
+    // The island's sandy foot, under the sea; any other zone's ground goes on beyond its edge to the mountains
+    // (render3d/outskirts.js), with no square platform.
+    const outskirts = this.zone.island ? null : buildOutskirts(this.zone, tiles, heightAt, createRng(this.zone.seed + 5));
+    if (outskirts) this.scene.add(outskirts.group);
+    else {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: 0xe3d3a0, roughness: 1 }));
+      base.position.set(N / 2, -1.26, N / 2);
+      this.scene.add(base);
+    }
     // The sea around the island, and beyond the edge of the coast's zones (Cartagena, Buenaventura).
     if (this.zone.island || this.zone.sea || this.zone.walls?.sea) {
       const sea = new THREE.Mesh(new THREE.PlaneGeometry(N * 8, N * 8, 160, 160), waterMaterial(this.zone.island ? 0x2fa6bd : 0x3a86a8, { amp: 0.1, scale: 0.7, up: 'z' }));
@@ -251,8 +258,13 @@ export class View3D {
       const a = (i / 26) * Math.PI * 2;
       const r = N * 2 + rng() * N * 0.5;
       const h = 7 + rng() * 9;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(8 + rng() * 6, h, 6), hillMat);
-      m.position.set(N / 2 + Math.cos(a) * r, h / 2 - 3, N / 2 + Math.sin(a) * r);
+      const radius = 8 + rng() * 6;
+      const x = N / 2 + Math.cos(a) * r;
+      const z = N / 2 + Math.sin(a) * r;
+      // On the coast, no mountains out at sea; elsewhere they stand on the rising land.
+      if (outskirts?.coast && (x < N * 0.1 || z < N * 0.1)) continue;
+      const m = new THREE.Mesh(new THREE.ConeGeometry(radius, h, 6), hillMat);
+      m.position.set(x, h / 2 + (outskirts ? outskirts.heightOf(x, z) - 1.5 : -3), z);
       hills.add(m);
     }
     this.scene.add(bake(hills));
