@@ -1,7 +1,7 @@
 # Registro de alterações
 
 ## v7.0.0 — O mapa em 3D (beta)
-- **🧊 O mapa em 3D (beta):** em ⚙️ › Visão do mapa, escolha 3D e percorra cada zona como num jogo de estratégia: arraste para se mover, pince para aproximar, dois dedos para girar e inclinar (no computador, WASD, Q/E, R/F e a roda). As estações, as mulas e o Willys seguem o jogo, e o dia vira noite com o relógio do país. Os prédios ainda são simples; cada um terá seu próprio modelo.
+- **🧊 O mapa em 3D (beta):** em ⚙️ › Visão do mapa, escolha 3D e percorra cada zona como num jogo de estratégia: arraste para se mover, pince para aproximar, dois dedos para girar e inclinar (no computador, WASD, Q/E, R/F e a roda). As estações, as mulas e o Willys seguem o jogo, e o dia vira noite com o relógio do país. Cada zona tem seu próprio solo e suas plantas: cafezais e bananais, arrozais, pastos com gado, lagos com lírios, palmeiras e cactos, vilas com suas casas e o mar no litoral. Os prédios ainda são simples; cada um terá seu próprio modelo.
 
 ## v6.0.0 — Instrumentos e limites
 - **⚡ Tudo no máximo, no editor de partidas:** uma opção recolhida no fim da aba 🛠️ Avançado monta uma partida com tudo no limite para fazer testes (regiões, eventos, festas, álbum, conquistas…), mantendo suas configurações.

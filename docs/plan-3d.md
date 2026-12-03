@@ -33,11 +33,15 @@ Done: `render3d/Scene3D.js` (lazy wrapper, three.js in its own chunk of about 14
 (any zone, live mules and Willys, labels that select, guide arrow, camera per zone, one shared WebGL renderer). The
 proof of concept page now runs the same `View3D`.
 
-## Phase 2 — Terrain for every zone
+## Phase 2 — Terrain for every zone (first pass done)
 
 All 68 zones from their tile maps: roads, yards, plazas, the sea and beaches of the special zone, Bogotá's large
 map and TransMilenio lane, rivers; vegetation by region (coffee, plantain, rice, cacao, palms, páramo) as
 instanced meshes; per-region looks (`render/look.js`).
+
+Done: `render3d/themes.js` (a look for each of the 40 zone themes and the towns by style) and `render3d/nature.js`
+(instanced low-poly kinds); sea around the island and beyond the coast; Vélez's plaza. Left for later: rivers, the
+TransMilenio lane's details, the decor chosen in the album (`render/look.js`), animals that walk.
 
 ## Phase 3 — Buildings
 

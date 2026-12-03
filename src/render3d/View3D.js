@@ -15,7 +15,9 @@ import { buildTileMap } from '../render/tileMap.js';
 import { ICON_FONT } from '../data/icons.js';
 import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
-import { MATS, coffeeField, emptyPlot, jeepModel, muleModel, stationModel, trees, warehouseModel } from './models.js';
+import { MATS, coffeeField, emptyPlot, house, jeepModel, muleModel, stationModel, warehouseModel } from './models.js';
+import { BULB, plants } from './nature.js';
+import { decorSpots, fieldModel, themeOf } from './themes.js';
 
 const EVENT_DAYTIME = 40; // like the 2D map: event boards stay at 10:00 on day one
 const COLORS = { grass: 0x6fa548, road: 0xb08a5a, farm: 0x5d7f3a, plot: 0x8f7a55, building: 0xa89a80, plaza: 0xc9b99a, busway: 0x9a9a92, sea: 0x3f86b0, beach: 0xe3d3a0, rocks: 0x8d8a82 };
@@ -124,6 +126,7 @@ export class View3D {
     const N = this.N;
     const tiles = (this.tiles = buildTileMap(this.zone));
     const rng = (this.rng = createRng(this.zone.seed));
+    const theme = themeOf(this.zone);
     const flat = (x, z) => FLAT.has(tiles[x]?.[z]);
     const heightAt = (x, z) => {
       if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dz]) => flat(Math.floor(x) + dx, Math.floor(z) + dz))) return 0;
@@ -135,7 +138,7 @@ export class View3D {
     for (let x = 0; x < N; x++) {
       for (let z = 0; z < N; z++) {
         const type = tiles[x][z];
-        c.setHex(COLORS[type] ?? COLORS.grass);
+        c.setHex(type === 'grass' ? theme.grass : type === 'farm' ? theme.soil : (COLORS[type] ?? theme.grass));
         const k = 0.94 + rng() * 0.12;
         const y0 = type === 'sea' ? -0.12 : null;
         const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => [a, y0 ?? heightAt(a, b), b]);
@@ -152,9 +155,17 @@ export class View3D {
     this.ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: this.zone.island ? 0x2f6f96 : 0x7a5a3a, roughness: 1 }));
+    const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: this.zone.island ? 0xe3d3a0 : 0x7a5a3a, roughness: 1 }));
     base.position.set(N / 2, -1.26, N / 2);
     this.scene.add(base);
+    // The sea around the island, and beyond the edge of the coast's zones (Cartagena, Buenaventura).
+    if (this.zone.island || this.zone.sea || this.zone.walls?.sea) {
+      const sea = new THREE.Mesh(new THREE.PlaneGeometry(N * 8, N * 8), new THREE.MeshStandardMaterial({ color: this.zone.island ? 0x2fa6bd : 0x3a86a8, roughness: 0.2, metalness: 0.1 }));
+      sea.rotation.x = -Math.PI / 2;
+      sea.position.set(N / 2, -0.3, N / 2);
+      sea.receiveShadow = true;
+      this.scene.add(sea);
+    }
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
       const r = N * 2 + rng() * N * 0.5;
@@ -167,17 +178,40 @@ export class View3D {
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (flat(x + a, z + b)) return false;
       return true;
     };
-    const spots = [];
-    for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) if (tiles[x][z] === 'grass' && clear(x, z) && rng() < 0.11) spots.push([x + 0.3 + rng() * 0.4, z + 0.3 + rng() * 0.4]);
-    this.scene.add(trees(spots, rng));
+    // What grows (and stands) on open ground, by the zone's theme (render3d/themes.js).
+    const { plants: kinds, houses } = decorSpots(this.zone, tiles, rng, clear);
+    for (const [kind, { spots, options }] of Object.entries(kinds)) this.scene.add(plants(kind, spots, options));
+    const TRIMS = [0x2e6fa8, 0xd9a21b, 0x3f8f4f, 0xb8322a, 0x7b3fa0, 0x1f7a7a];
+    const byTrim = {};
+    for (const h of houses) (byTrim[h.brick ? 'block' : TRIMS[Math.floor(rng() * TRIMS.length)]] ??= []).push([h.x, h.z, 0.75 + rng() * 0.25, h.turn]);
+    for (const [trim, spots] of Object.entries(byTrim)) this.scene.add(trim === 'block' ? plants('block', spots) : plants('cottage', spots, { trim: Number(trim) }));
+    if (this.zone.plaza) this.buildPlaza();
+  }
+
+  // Vélez's plaza (v3.29 in 2D): a single-tower church, a fountain, lamps and the whitewashed houses around it.
+  buildPlaza() {
+    const pz = this.zone.plaza;
+    const church = new THREE.Group();
+    church.add(house(2.4, 1.6, 1.6, 0xd9c9a8, { windows: 2 }));
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.8, 3, 0.8), MATS.wall);
+    tower.position.set(-1.1, 1.5, 0.5);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.8, 4), MATS.roof);
+    cap.position.set(-1.1, 3.4, 0.5);
+    cap.rotation.y = Math.PI / 4;
+    church.add(tower, cap);
+    church.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true));
+    church.position.set(pz.x + 2, 0, pz.y + 1.2);
+    this.scene.add(church);
+    this.scene.add(plants('lamp', [[pz.x + 3.8, pz.y + 2.6], [pz.x + 0.2, pz.y + 2.9], [pz.x + 1.9, pz.y + 3.85]]));
+    this.scene.add(plants('cottage', pz.houses.map(([x, z], k) => [x + 0.5, z + 0.5, 0.8, k % 2 ? Math.PI / 2 : 0]), { trim: 0x2e6fa8 }));
   }
 
   buildStations() {
     this.stations = {};
     const farm = this.zone.farm;
-    const leaf = this.zone.id === 'finca' ? MATS.leaf : new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.25 + this.rng() * 0.1, 0.45, 0.32), flatShading: true });
-    const fruit = this.zone.id === 'finca' ? MATS.cherry : new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.rng(), 0.6, 0.55), flatShading: true });
-    this.addStation(farm.stationId, () => coffeeField(farm.w, farm.h, createRng(this.zone.seed + 1), { leaf, fruit }), farm.x, farm.y, farm.w, farm.h, 'farm');
+    // The source's field by theme (render3d/themes.js); the Finca keeps its coffee with cherries.
+    const field = () => (this.zone.theme === 'coffee' ? coffeeField(farm.w, farm.h, createRng(this.zone.seed + 1)) : fieldModel({ ...this.zone, farm: { ...farm, x: 0, y: 0 } }, createRng(this.zone.seed + 1)));
+    this.addStation(farm.stationId, field, farm.x, farm.y, farm.w, farm.h, 'farm');
     for (const p of this.plots) this.addStation(p.stationId, (built) => (built ? stationModel(p.stationId) : emptyPlot()), p.x, p.y, 3, 3, 'station');
     const wh = this.zone.warehouse;
     this.addStation('dispatch', () => warehouseModel(wh.w, wh.h), wh.x, wh.y, wh.w, wh.h, 'dispatch');
@@ -297,6 +331,7 @@ export class View3D {
     this.hemi.intensity = 0.25 + 0.75 * day;
     MATS.window.emissive.setHex(day < 0.5 ? 0xffc864 : 0x000000);
     MATS.window.emissiveIntensity = 1 - day;
+    BULB.emissiveIntensity = day < 0.5 ? 1.2 : 0;
   }
 
   update(dt) {
