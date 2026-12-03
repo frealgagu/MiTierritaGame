@@ -235,3 +235,31 @@ test('in 3D every station stands on level ground, and the signs, the keeper and 
     for (let i = 0; i < things.length; i++) for (let j = i + 1; j < things.length; j++) assert.ok(Math.hypot(things[i][1] - things[j][1], things[i][2] - things[j][2]) >= 0.9, `${zone.id}: ${things[i][0]} apart from ${things[j][0]}`);
   }
 });
+
+test('3D labels stay readable: none on another, routes\' signs on screen and out from under the HUD, faded where covered (v7.0.0)', async () => {
+  const { layoutLabels } = await import('../src/render3d/labelLayout.js');
+  const area = (a, b) => Math.max(0, Math.min(a.x + a.w / 2, b.x + b.w / 2) - Math.max(a.x - a.w / 2, b.x - b.w / 2)) * Math.max(0, Math.min(a.y + a.h / 2, b.y + b.h / 2) - Math.max(a.y - a.h / 2, b.y - b.h / 2));
+  const W = 405;
+  const H = 720;
+  const side = { x: 16, y: 404, w: 52, h: 300 };
+  const items = [
+    { x: 200, y: 300, w: 120, h: 20, depth: 0.5, prio: 2 },
+    { x: 210, y: 305, w: 140, h: 20, depth: 0.6, prio: 2 },
+    { x: 380, y: 500, w: 130, h: 20, depth: 0.7, prio: 4, pin: true },
+    { x: -80, y: 200, w: 110, h: 20, depth: 0.7, prio: 4, pin: true },
+    { x: 40, y: 450, w: 110, h: 20, depth: 0.7, prio: 4, pin: true },
+    { x: 40, y: 500, w: 60, h: 20, depth: 0.4, prio: 2 },
+  ];
+  const out = layoutLabels(items, { W, H, hud: [side] });
+  const boxes = out.map((o, i) => ({ x: o.x, y: o.y, w: items[i].w, h: items[i].h }));
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.equal(area(boxes[i], boxes[j]), 0, `labels ${i} and ${j} apart`);
+  assert.ok(out[1].y < out[0].y, 'the one behind moves up');
+  for (const i of [2, 3, 4]) {
+    const b = boxes[i];
+    assert.ok(b.x - b.w / 2 >= 0 && b.x + b.w / 2 <= W, `route sign ${i} on screen`);
+    assert.equal(area(b, { x: side.x + side.w / 2, y: side.y + side.h / 2, w: side.w, h: side.h }), 0, `route sign ${i} clear of the buttons`);
+  }
+  assert.equal(out[3].edge, 'l', 'a route off to the left points that way');
+  assert.equal(out[2].edge, null);
+  assert.ok(out[5].dim, 'a station label under the buttons fades');
+});

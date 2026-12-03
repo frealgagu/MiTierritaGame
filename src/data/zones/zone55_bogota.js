@@ -75,6 +75,15 @@ export const ZONE55 = {
   yard: { x: 46, y: 45, w: 4, h: 1 },
   jeepRoad: [[48.7, 45.5], [46.5, 45.5], [46.5, 51.9]],
   jeepRoad2: [[48.7, 46.5], [47.5, 46.5], [47.5, 51.9]], // lane of the second Willys, inside the first one
+  // The roads the trucks come in on, by where they enter the map (v7.0.0: in 3D, from far away, one sign per road).
+  routeEntrances: {
+    '0.1,20.5': 'Autopista Norte',
+    '8.5,51.9': 'Calle 80',
+    '18.5,51.9': 'Calle 26',
+    '44.5,51.9': 'Calle 13',
+    '51.9,20.5': 'Autopista Sur',
+    '51.9,8.5': 'Vía al Llano',
+  },
   exitSign: [47.5, 50.2],
   exitText: 'A la Autopista Sur ➜',
   // The zone sign and its character go next to the warehouse, like in other zones, shifted to this corner (v7.0.0:

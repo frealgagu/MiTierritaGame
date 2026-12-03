@@ -69,6 +69,13 @@ html, body {
 .tag3d.sign3d { pointer-events: none; background: rgba(122, 75, 42, 0.9); }
 .tag3d.route3d { background: rgba(46, 111, 168, 0.88); }
 .status3d { position: absolute; left: 0; top: 0; pointer-events: none; font: 18px/1 'MiTierrita Icons', system-ui, sans-serif; background: rgba(255, 248, 236, 0.92); border-radius: 999px; padding: 3px 5px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+/* (v7.0.0) Labels under the HUD fade; a route's sign pinned to the screen's edge points to where the route is. */
+.tag3d.dim, .status3d.dim { opacity: 0.35; }
+.tag3d[data-edge]::after { content: ''; position: absolute; top: 50%; margin-top: -5px; border: 5px solid transparent; }
+.tag3d[data-edge='l']::after { right: 100%; border-right-color: rgba(46, 111, 168, 0.88); }
+.tag3d[data-edge='r']::after { left: 100%; border-left-color: rgba(46, 111, 168, 0.88); }
+.tag3d[data-edge='t']::after { top: auto; bottom: 100%; left: 50%; margin: 0 0 0 -5px; border-bottom-color: rgba(46, 111, 168, 0.88); }
+.tag3d[data-edge='b']::after { top: 100%; left: 50%; margin: 0 0 0 -5px; border-top-color: rgba(46, 111, 168, 0.88); }
 
 button { font: inherit; color: inherit; cursor: pointer; }
 

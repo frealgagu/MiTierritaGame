@@ -1,15 +1,16 @@
 // Zone-by-zone check of the 3D map (v7.0.0): for every zone, on a phone-sized screen, it opens the 3D view from the
 // default camera and looks at what the player sees: the stations' labels and status icons, the zone's sign, the exit
-// and plaza signs and the routes' signs. It reports labels that overlap each other, that fall off the screen's edge or
-// under the game's own bar, buttons and messages (the HUD), stations with no label, and page errors. Then it selects
-// each station (the camera frames it, as when the player taps it) and checks that the station and its label are in
-// sight and clear of the HUD. (On a phone the station's panel covers most of the screen, as in 2D, so it is left
-// closed.) Screenshots of each zone and a report (index.html and report.json) go to the output folder.
+// and plaza signs and the routes' signs. It reports labels that overlap each other, that fall off the screen's edge
+// or that sit unfaded under the game's own bar, buttons and messages (the HUD), stations with no label, and page
+// errors. Then it selects each station (the camera frames it, as when the player taps it) and checks that the station
+// and its label are in sight and clear of the HUD. (On a phone the station's panel covers most of the screen, as in
+// 2D, so it is left closed.) Screenshots of each zone and a report (index.html and report.json) go to the output
+// folder.
 // Usage: `npx vite --port 5199` and, in another terminal,
 //   node tools/check-3d.mjs <save file> [out dir] [zone,zone,...]
-// The save file is an exported save (⚙️ › Exportar partida, or the editor's «Todo al máximo»), base64 or JSON; zones
-// not unlocked in it are skipped. Requires Playwright (CHROMIUM can specify the browser binary); SIZE=WxH changes the
-// screen (default 405x720), URL the game's address (default http://localhost:5199/).
+// The save file is an exported save (⚙️ › Exportar partida, or the editor's «Todo al máximo»), base64 or JSON;
+// zones not unlocked in it are skipped. Requires Playwright (CHROMIUM can specify the browser binary); SIZE=WxH
+// changes the screen (default 405x720), URL the game's address (default http://localhost:5199/).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +43,7 @@ function inspect() {
   const visible = (el) => !el.hidden && !el.closest('[hidden]') && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
   const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
   const kindOf = (el) => (el.classList.contains('status3d') ? 'status' : el.classList.contains('route3d') ? 'route' : el.classList.contains('sign3d') ? 'sign' : 'station');
-  const tags = [...document.querySelectorAll('.labels3d > *')].filter(visible).map((el) => ({ kind: kindOf(el), text: el.textContent.trim(), ...box(el) }));
+  const tags = [...document.querySelectorAll('.labels3d > *')].filter(visible).map((el) => ({ kind: kindOf(el), text: el.textContent.trim(), dim: el.classList.contains('dim'), ...box(el) }));
   // The HUD: what the game draws over the map (its bar, buttons, chips, messages and panels), not full-screen layers.
   const hud = [];
   for (const el of document.body.querySelectorAll('*')) {
@@ -58,7 +59,8 @@ function inspect() {
     const cut = t.x < 0 || t.y < 0 || t.x + t.w > W || t.y + t.h > H;
     const inside = t.x + t.w > 0 && t.y + t.h > 0 && t.x < W && t.y < H;
     if (cut && inside) issues.push({ type: 'cut', what: t.text, kind: t.kind });
-    for (const h of hud) if (overlap(t, h) > t.w * t.h * 0.25) issues.push({ type: 'under-hud', what: t.text, kind: t.kind, hud: h.id });
+    // Under the HUD and not faded (a faded label shows there is something there, on purpose).
+    for (const h of hud) if (!t.dim && overlap(t, h) > t.w * t.h * 0.25) issues.push({ type: 'under-hud', what: t.text, kind: t.kind, hud: h.id });
   }
   for (let i = 0; i < tags.length; i++) {
     for (let j = i + 1; j < tags.length; j++) {
@@ -68,7 +70,7 @@ function inspect() {
       if (o > Math.min(a.w * a.h, b.w * b.h) * 0.25) issues.push({ type: 'overlap', what: `${a.text} ↔ ${b.text}`, kind: `${a.kind}/${b.kind}` });
     }
   }
-  return { tags, hud, issues };
+  return { tags, hud, issues, faded: tags.filter((t) => t.dim).length };
 }
 
 // In the page: the selected station's footprint and label, projected on screen.
@@ -137,7 +139,7 @@ for (const zone of zones) {
     }
     await page.evaluate(() => window.__mitierrita.scene.impl.select(null));
   }
-  report.push({ zone: zone.id, name: zone.name, shot, tags: seen.tags.length, issues, errors: [...new Set(errors)] });
+  report.push({ zone: zone.id, name: zone.name, shot, tags: seen.tags.length, faded: seen.faded, issues, errors: [...new Set(errors)] });
   console.log(`${zone.id}: ${issues.length} issue(s)${errors.length ? `, ${errors.length} error(s)` : ''}`);
   await page.close();
 }

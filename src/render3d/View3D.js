@@ -20,6 +20,7 @@ import { Belts3D } from './belts.js';
 import { buildOutskirts } from './outskirts.js';
 import { reliefDecor } from './relief.js';
 import { groundOf } from './ground.js';
+import { layoutLabels } from './labelLayout.js';
 import { BeltPlan } from '../render/beltPlan.js';
 import { Sky, WATER_TIME, waterMaterial } from './sky.js';
 import { MATS, box, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
@@ -38,6 +39,8 @@ import { decorSpots, fieldModel, herdOf, themeOf } from './themes.js';
 
 const EVENT_DAYTIME = 40; // like the 2D map: event boards stay at 10:00 on day one
 const COLORS = { grass: 0x6fa548, road: 0xb08a5a, farm: 0x5d7f3a, plot: 0x8f7a55, building: 0xa89a80, plaza: 0xc9b99a, busway: 0x9a9a92, sea: 0x3f86b0, beach: 0xe3d3a0, rocks: 0x8d8a82 };
+// The game's own bar, buttons and messages, which labels keep out from under (render3d/labelLayout.js).
+const HUD_IDS = ['hud', 'bottleneck', 'side', 'tracker', 'event-bar', 'legacy-chip', 'toast'];
 const LABEL_Y = { farm: 1.2, station: 2.6, plot: 0.8, dispatch: 2.8 };
 
 // (Phase 6) Quality levels: pixel ratio, shadows and their size, rain drops. «Automática» starts at medium on phones
@@ -509,6 +512,27 @@ export class View3D {
       this.labels.append(label);
       return { def: r, road: info.road, sign: at(info.sign[0], 0.9, info.sign[1]), label, outgoing: r.from === zone.id, view };
     });
+    // Bogotá's routes by the road they come in on (zone.routeEntrances): from far away, one sign per road with how
+    // many are running; tapping it brings the camera there.
+    const byRoad = new Map();
+    for (const rv of this.routes) {
+      const name = zone.routeEntrances?.[rv.road[0].join(',')];
+      if (name) (byRoad.get(name) ?? byRoad.set(name, []).get(name)).push(rv);
+    }
+    this.routeGroups = [...byRoad].filter(([, list]) => list.length > 1).map(([name, list]) => {
+      const label = document.createElement('button');
+      label.type = 'button';
+      label.className = 'tag3d route3d';
+      this.labels.append(label);
+      const centre = list.reduce((sum, rv) => sum.add(rv.sign), new THREE.Vector3()).divideScalar(list.length);
+      const group = { name, routes: list, label, at: centre };
+      label.addEventListener('click', () => {
+        this.cam.goal.target.set(centre.x, 0, centre.z);
+        this.cam.goal.distance = Math.min(this.cam.goal.distance, 22);
+      });
+      for (const rv of list) rv.group = group;
+      return group;
+    });
     // Bogotá's TransMilenio: two buses per lane, back and forth.
     this.buses = (zone.transmilenio ?? []).flatMap((road, i) => [0, 0.5].map((phase) => {
       const view = bake(busModel());
@@ -670,50 +694,131 @@ export class View3D {
     this.guide.visible = Boolean(g);
     if (g) this.guide.position.set(g.center.x, (g.kind === 'farm' ? 1.6 : 3.4) + Math.abs(Math.sin(this.time * 3)) * 0.4, g.center.z);
     this.guide.rotation.y += dt * 2;
-    this.placeLabels();
+    this.placeLabels(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
-  placeLabels() {
+  // The labels over the map: anchored to what they name, then laid out so they stay readable (render3d/labelLayout.js:
+  // none on another, the routes' signs on screen and clear of the HUD, faded where the HUD still covers them).
+  placeLabels(dt = 0) {
     const W = this.host.clientWidth;
     const H = this.host.clientHeight;
     const p = (this.v3 ??= new THREE.Vector3());
-    const put = (el, at, show = true) => {
+    const items = [];
+    // prio: what keeps its place first (lower); pin: kept on screen and out from under the HUD.
+    const put = (el, at, show, prio, pin = false) => {
+      if (!show) {
+        el.hidden = true;
+        return;
+      }
       p.copy(at).project(this.camera);
-      el.hidden = !show || p.z > 1;
-      if (!el.hidden) el.style.transform = `translate(-50%, -50%) translate(${((p.x + 1) / 2) * W}px, ${((1 - p.y) / 2) * H}px)`;
+      if (p.z > 1) {
+        el.hidden = true;
+        return;
+      }
+      const x = ((p.x + 1) / 2) * W;
+      const y = ((1 - p.y) / 2) * H;
+      // A label far off the screen is left out (a pinned one is kept, at the edge).
+      if (!pin && (x < -W * 0.5 || x > W * 1.5 || y < -H * 0.5 || y > H * 1.5)) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      items.push({ el, x, y, w: 0, h: 0, depth: p.z, prio, pin });
+    };
+    const setText = (el, text) => {
+      if (el.textContent === text) return;
+      el.textContent = text;
+      el.offsetWidthCached = 0;
     };
     const near = this.cam.now.distance < 24;
-    put(this.signLabel, (this.signAt ??= this.signModel.position.clone().setY(this.signModel.position.y + 1.2)), near);
-    for (const rv of this.routes) put(rv.label, rv.sign, rv.active);
-    for (const sg of this.signs) put(sg.el, sg.at, near);
-    // Status icons above the stations.
-    const state0 = this.game.state;
-    for (const [id, v] of Object.entries(this.stations)) {
-      const icon = v.built && id !== 'dispatch' ? statusIcon(state0, id) : null;
-      if (icon && v.status.textContent !== icon) v.status.textContent = icon;
-      put(v.status, (v.statusAt ??= v.center.clone().setY(v.kind === 'farm' ? 1.9 : 3.3)), Boolean(icon));
-    }
-    const state = this.game.state;
-    // From far away over a big zone (Bogotá's) only the selected and the guided station keep their label.
+    // From far away over a big zone (Bogotá's) only the selected and the guided station keep their label, and the
+    // routes gather by the road they come in on, one sign each with how many are running.
     const far = this.N > 26 && this.cam.now.distance > 32;
+    const state = this.game.state;
     for (const [id, v] of Object.entries(this.stations)) {
-      if (far && id !== this.selected && id !== this.guideId) {
+      const mine = id === this.selected || id === this.guideId;
+      if (far && !mine) {
         v.label.hidden = true;
         continue;
       }
-      p.copy(v.center).setY(v.built || v.kind !== 'station' ? LABEL_Y[v.kind] : LABEL_Y.plot).project(this.camera);
-      if (p.z > 1) {
-        v.label.hidden = true;
-        continue;
-      }
-      v.label.hidden = false;
-      v.label.style.transform = `translate(-50%, -50%) translate(${((p.x + 1) / 2) * W}px, ${((1 - p.y) / 2) * H}px)`;
       const st = state.stations[id];
-      const text = id === 'dispatch' ? `🚙 ${t('Bodega')}` : `${iconOf(id)} ${STATIONS_BY_ID[id]?.name ?? id}${st ? ` · ${st.level}` : ''}`;
-      if (v.label.textContent !== text) v.label.textContent = text;
+      setText(v.label, id === 'dispatch' ? `🚙 ${t('Bodega')}` : `${iconOf(id)} ${STATIONS_BY_ID[id]?.name ?? id}${st ? ` · ${st.level}` : ''}`);
       v.label.classList.toggle('locked', !v.built);
+      put(v.label, (v.labelAt ??= v.center.clone()).setY(v.built || v.kind !== 'station' ? LABEL_Y[v.kind] : LABEL_Y.plot), true, mine ? 0 : 2);
     }
+    put(this.signLabel, (this.signAt ??= this.signModel.position.clone().setY(this.signModel.position.y + 1.2)), near, 3);
+    for (const sg of this.signs) put(sg.el, sg.at, near, 3);
+    for (const rv of this.routes) put(rv.label, rv.sign, rv.active && !(far && rv.group), 4, true);
+    for (const g of this.routeGroups) {
+      const running = g.routes.filter((rv) => rv.active).length;
+      if (far && running) setText(g.label, `🚛 ${g.name} · ${running}`);
+      put(g.label, g.at, far && running > 0, 4, true);
+    }
+    // Sizes: measured once per text (and every few seconds, as fonts settle), all together after the writes above.
+    for (const it of items) {
+      if (!it.el.offsetWidthCached) {
+        it.el.offsetWidthCached = it.el.offsetWidth;
+        it.el.offsetHeightCached = it.el.offsetHeight;
+      }
+      it.w = it.el.offsetWidthCached;
+      it.h = it.el.offsetHeightCached;
+    }
+    const layout = layoutLabels(items, { W, H, hud: this.hudRects(W, H) });
+    // Each label eases to its place (no jumping as the camera moves), relative to what it names.
+    const k = dt ? Math.min(1, dt * 12) : 1;
+    items.forEach((it, i) => {
+      const { x, y, edge, dim } = layout[i];
+      const el = it.el;
+      const ox = (el.layoutOff ??= [x - it.x, y - it.y]);
+      if (el.layoutShown !== this.frame - 1) ox.splice(0, 2, x - it.x, y - it.y);
+      ox[0] += (x - it.x - ox[0]) * k;
+      ox[1] += (y - it.y - ox[1]) * k;
+      el.layoutShown = this.frame;
+      el.style.transform = `translate(-50%, -50%) translate(${it.x + ox[0]}px, ${it.y + ox[1]}px)`;
+      el.classList.toggle('dim', dim);
+      if ((el.dataset.edge ?? null) !== edge) {
+        if (edge) el.dataset.edge = edge;
+        else delete el.dataset.edge;
+      }
+    });
+    this.frame = (this.frame ?? 0) + 1;
+    // Status icons above the stations stay where they are (they are small), faded under the HUD.
+    const hud = this.hudRects(W, H);
+    for (const [id, v] of Object.entries(this.stations)) {
+      const icon = v.built && id !== 'dispatch' ? statusIcon(state, id) : null;
+      if (icon && v.status.textContent !== icon) v.status.textContent = icon;
+      p.copy((v.statusAt ??= v.center.clone().setY(v.kind === 'farm' ? 1.9 : 3.3))).project(this.camera);
+      v.status.hidden = !icon || p.z > 1;
+      if (v.status.hidden) continue;
+      const x = ((p.x + 1) / 2) * W;
+      const y = ((1 - p.y) / 2) * H;
+      v.status.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+      v.status.classList.toggle('dim', hud.some((b) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h));
+    }
+  }
+
+  // The game's bar, buttons and messages over the map, in the map's own pixels (refreshed twice a second).
+  hudRects(W, H) {
+    const now = this.time;
+    if (this.hud && now - this.hud.at < 0.5) return this.hud.rects;
+    const host = this.host.getBoundingClientRect();
+    const rects = [];
+    for (const id of HUD_IDS) {
+      const el = document.getElementById(id);
+      if (!el || el.hidden || el.closest('[hidden]')) continue;
+      const r = el.getBoundingClientRect();
+      // Panels that cover most of the screen are not obstacles to work around.
+      if (!r.width || !r.height || r.width * r.height > W * H * 0.6) continue;
+      rects.push({ x: r.left - host.left, y: r.top - host.top, w: r.width, h: r.height });
+    }
+    if (!this.hud || now - (this.measuredAt ?? 0) > 3) {
+      // Fonts settle: measure the labels again now and then.
+      this.measuredAt = now;
+      for (const el of this.labels.children) el.offsetWidthCached = 0;
+    }
+    this.hud = { at: now, rects };
+    return rects;
   }
 
   resize() {
