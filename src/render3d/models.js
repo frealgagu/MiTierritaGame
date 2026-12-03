@@ -1,6 +1,6 @@
-// Low-poly kit for the 3D proof of concept (v6.1 PoC): a few shared parts (walls, gable roofs, tanks, chimneys,
-// coffee bushes, palms, mules, the Willys) put together into each Finca station by a short recipe, instead of the
-// hand-drawn 2D art. One tile is one unit; y is up; a station's footprint starts at its (x, z) corner.
+// Low-poly kit for the 3D view (v6.1, from the proof of concept): a few shared parts (walls, gable roofs, tanks, chimneys,
+// coffee bushes, palms, mules, the Willys) put together into each station by a short recipe (the Finca's so far;
+// the rest a house told apart by its id), instead of the hand-drawn 2D art. One tile is one unit; y is up; a station's footprint starts at its (x, z) corner.
 import * as THREE from 'three';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, flatShading: true, ...extra });
@@ -130,10 +130,25 @@ const RECIPES = {
   },
 };
 
+// (v6.1) A station without its own recipe yet: a house whose trim, size, roof and chimney come from its id, so
+// neighbours differ until each gets its recipe (docs/plan-3d.md, phase 3).
+const PALETTE = [0x2e6fa8, 0xd9a21b, 0x3f8f4f, 0xb8322a, 0x7b3fa0, 0x1f7a7a, 0xc2571a, 0x8a5a3a];
+const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function generic(g, id) {
+  const h = hash(id);
+  const w = 1.8 + (h % 5) * 0.12;
+  const d = 1.4 + ((h >> 3) % 4) * 0.12;
+  const roof = (h >> 5) % 4 === 0 ? MATS.metalDark : MATS.roof;
+  g.add(at(house(w, d, 1.1 + ((h >> 7) % 3) * 0.1, PALETTE[h % PALETTE.length], { roof, windows: 2 + ((h >> 9) % 2) }), -0.1, 0, -0.1));
+  if ((h >> 11) % 3 === 0) g.add(at(box(0.3, 1.2, 0.3, MATS.brick), w / 2 - 0.3, 1.3, -0.4));
+  if ((h >> 13) % 3 === 1) g.add(at(cyl(0.3, 0.3, 0.8, MATS.metal), 1.05, 0.4, 0.9));
+}
+
 // A built station: its recipe centered on its 3 × 3 footprint.
 export function stationModel(id, w = 3, d = 3) {
   const g = new THREE.Group();
-  (RECIPES[id] ?? ((gr, t) => gr.add(house(2, 1.6, 1.2, t))))(g, TRIM[id] ?? 0x8a5a3a);
+  if (RECIPES[id]) RECIPES[id](g, TRIM[id] ?? 0x8a5a3a);
+  else generic(g, id);
   g.position.set(w / 2, 0, d / 2);
   const holder = new THREE.Group();
   holder.add(g);
@@ -161,14 +176,15 @@ export function emptyPlot() {
   return g;
 }
 
-// Instanced coffee bushes in rows (the Cafetal), with their red cherries.
-export function coffeeField(w, d, rng) {
+// Instanced bushes in rows, with their fruit: the Cafetal's coffee (red cherries) by default; (v6.1) any other
+// source's crop with its own leaf and fruit colors until it has its own model.
+export function coffeeField(w, d, rng, { leaf = MATS.leaf, fruit = MATS.cherry } = {}) {
   const g = new THREE.Group();
   const bushes = [];
   for (let x = 0.5; x < w; x += 0.7) for (let z = 0.6; z < d; z += 0.9) bushes.push([x + (rng() - 0.5) * 0.12, z + (rng() - 0.5) * 0.12]);
   const geo = new THREE.IcosahedronGeometry(0.32, 0);
-  const leaves = new THREE.InstancedMesh(geo, MATS.leaf, bushes.length);
-  const cherries = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.06, 0), MATS.cherry, bushes.length * 3);
+  const leaves = new THREE.InstancedMesh(geo, leaf, bushes.length);
+  const cherries = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.06, 0), fruit, bushes.length * 3);
   leaves.castShadow = leaves.receiveShadow = true;
   const m = new THREE.Matrix4();
   bushes.forEach(([x, z], i) => {

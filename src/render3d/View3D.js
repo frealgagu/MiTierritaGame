@@ -1,0 +1,361 @@
+// The map in 3D (v6.1, phase 1 of docs/plan-3d.md): any zone drawn with three.js from its tile map, its stations
+// from the low-poly kit (render3d/models.js), mules and Willys from the simulation, day and night from the clock,
+// and an RTS camera (render3d/RtsCamera.js). It offers what main.js uses from the 2D Scene (render/Scene.js):
+// onSelect / onBackground / onTalk, `stations`, select, setGuide, update, resize, destroy and `dayNight.hour`.
+// The page's HTML interface stays on top of it as it is.
+import * as THREE from 'three';
+import { DISPATCH, STATIONS_BY_ID } from '../data/stations.js';
+import { EVENTS_BY_ID } from '../data/events.js';
+import { ROAD_POS, zoneOf } from '../sim/chain.js';
+import { jeepsOf } from '../sim/dispatch.js';
+import { clockOf, hourOf } from '../sim/calendar.js';
+import { pointAt, pointAtDistance } from '../core/path.js';
+import { createRng } from '../core/rng.js';
+import { buildTileMap } from '../render/tileMap.js';
+import { ICON_FONT } from '../data/icons.js';
+import { t } from '../i18n/index.js';
+import { RtsCamera } from './RtsCamera.js';
+import { MATS, coffeeField, emptyPlot, jeepModel, muleModel, stationModel, trees, warehouseModel } from './models.js';
+
+const EVENT_DAYTIME = 40; // like the 2D map: event boards stay at 10:00 on day one
+const COLORS = { grass: 0x6fa548, road: 0xb08a5a, farm: 0x5d7f3a, plot: 0x8f7a55, building: 0xa89a80, plaza: 0xc9b99a, busway: 0x9a9a92, sea: 0x3f86b0, beach: 0xe3d3a0, rocks: 0x8d8a82 };
+const FLAT = new Set(['road', 'farm', 'plot', 'building', 'plaza', 'busway', 'beach', 'rocks', 'sea']);
+const LABEL_Y = { farm: 1.2, station: 2.6, plot: 0.8, dispatch: 2.8 };
+
+// One WebGL renderer for the whole game: zones come and go, the context stays.
+let shared = null;
+function rendererFor(host) {
+  if (!shared) {
+    shared = new THREE.WebGLRenderer({ antialias: true });
+    shared.setPixelRatio(Math.min(devicePixelRatio, 2));
+    shared.shadowMap.enabled = true;
+    shared.shadowMap.type = THREE.PCFSoftShadowMap;
+    shared.outputColorSpace = THREE.SRGBColorSpace;
+    shared.domElement.className = 'view3d';
+  }
+  host.prepend(shared.domElement);
+  return shared;
+}
+
+// The game's own icons live in its icon font (private-use characters): in the game the labels use that font; where
+// it is missing (the progress page), an emoji stands in for them.
+const iconFont = () => typeof document !== 'undefined' && Boolean(document.fonts?.check?.(`12px "${ICON_FONT}"`, '\uE000'));
+const iconOf = (id) => {
+  const icon = STATIONS_BY_ID[id]?.icon ?? '';
+  return !icon || (/^[\uE000-\uF8FF]/.test(icon) && !iconFont()) ? '🏭' : icon;
+};
+
+export class View3D {
+  constructor(host, game, zone) {
+    this.host = host;
+    this.game = game;
+    this.zone = zone;
+    this.onSelect = () => {};
+    this.onBackground = () => {};
+    this.onTalk = () => {};
+    this.dayNight = { hour: 10 };
+    this.time = 0;
+    this.selected = null;
+    this.guideId = null;
+    const state = game.state;
+    // On Bogotá's event boards only the event's stations exist (like the 2D map).
+    const ev = state.event && EVENTS_BY_ID[state.event.id];
+    this.plots = ev && (zone.network || zone.groups) ? zone.plots.filter((p) => ev.stations.includes(p.stationId)) : zone.plots;
+    this.N = zone.size;
+    this.renderer = rendererFor(host);
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
+    this.labels = document.createElement('div');
+    this.labels.className = 'labels3d';
+    host.append(this.labels);
+    this.buildLight();
+    this.buildGround();
+    this.buildStations();
+    this.mules = new Map();
+    this.jeeps = [jeepModel(), jeepModel()];
+    for (const j of this.jeeps) this.scene.add(j);
+    this.guide = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4), new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0x6b4a00 }));
+    this.guide.rotation.x = Math.PI;
+    this.guide.visible = false;
+    this.scene.add(this.guide);
+    // The camera: where it was left in this zone, else framing the whole zone.
+    const N = this.N;
+    const saved = this.settings()?.camera3d?.[zone.id];
+    this.cam = new RtsCamera(this.camera, this.renderer.domElement, {
+      bounds: { minX: -2, maxX: N + 2, minZ: -2, maxZ: N + 2 },
+      target: new THREE.Vector3(saved?.x ?? N / 2, 0, saved?.z ?? N / 2),
+      distance: saved?.distance ?? N * (host.clientWidth < host.clientHeight ? 1.55 : 1),
+      yaw: saved?.yaw ?? Math.PI / 4,
+      pitch: saved?.pitch ?? 0.82,
+    });
+    this.cam.limits.maxDistance = N * 1.9;
+    this.cam.edgeScroll = false;
+    this.ray = new THREE.Raycaster();
+    this.tap = (e) => {
+      if (this.cam.dragged > 8 || e.button > 0) return;
+      const id = this.pickAt(e.clientX, e.clientY);
+      if (id) this.onSelect(id);
+      else this.onBackground();
+    };
+    this.renderer.domElement.addEventListener('pointerup', this.tap);
+    this.resize();
+  }
+
+  settings() {
+    return (this.game.state.country ?? this.game.state).settings;
+  }
+
+  buildLight() {
+    const N = this.N;
+    this.scene.fog = new THREE.Fog(0xbfd8e8, N * 1.6, N * 3.6);
+    this.hemi = new THREE.HemisphereLight(0xdfefff, 0x5a4a32, 0.9);
+    this.sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const r = N * 0.85;
+    Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: N * 4 });
+    this.sun.shadow.bias = -0.0006;
+    this.sun.target.position.set(N / 2, 0, N / 2);
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+  }
+
+  // The zone's tile map as a gently rolling ground, flat wherever something stands; the earth sides; mountains.
+  buildGround() {
+    const N = this.N;
+    const tiles = (this.tiles = buildTileMap(this.zone));
+    const rng = (this.rng = createRng(this.zone.seed));
+    const flat = (x, z) => FLAT.has(tiles[x]?.[z]);
+    const heightAt = (x, z) => {
+      if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dz]) => flat(Math.floor(x) + dx, Math.floor(z) + dz))) return 0;
+      return (Math.sin(x * 0.55 + 1.3) + Math.cos(z * 0.47 + 0.4) + 2) * 0.07;
+    };
+    const pos = [];
+    const col = [];
+    const c = new THREE.Color();
+    for (let x = 0; x < N; x++) {
+      for (let z = 0; z < N; z++) {
+        const type = tiles[x][z];
+        c.setHex(COLORS[type] ?? COLORS.grass);
+        const k = 0.94 + rng() * 0.12;
+        const y0 = type === 'sea' ? -0.12 : null;
+        const corners = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([a, b]) => [a, y0 ?? heightAt(a, b), b]);
+        for (const i of [0, 2, 1, 0, 3, 2]) {
+          pos.push(...corners[i]);
+          col.push(c.r * k, c.g * k, c.b * k);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    this.ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(N, 2.5, N), new THREE.MeshStandardMaterial({ color: this.zone.island ? 0x2f6f96 : 0x7a5a3a, roughness: 1 }));
+    base.position.set(N / 2, -1.26, N / 2);
+    this.scene.add(base);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const r = N * 2 + rng() * N * 0.5;
+      const h = 7 + rng() * 9;
+      const m = new THREE.Mesh(new THREE.ConeGeometry(8 + rng() * 6, h, 6), new THREE.MeshStandardMaterial({ color: 0x6f8f78, roughness: 1, flatShading: true }));
+      m.position.set(N / 2 + Math.cos(a) * r, h / 2 - 3, N / 2 + Math.sin(a) * r);
+      this.scene.add(m);
+    }
+    const clear = (x, z) => {
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (flat(x + a, z + b)) return false;
+      return true;
+    };
+    const spots = [];
+    for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) if (tiles[x][z] === 'grass' && clear(x, z) && rng() < 0.11) spots.push([x + 0.3 + rng() * 0.4, z + 0.3 + rng() * 0.4]);
+    this.scene.add(trees(spots, rng));
+  }
+
+  buildStations() {
+    this.stations = {};
+    const farm = this.zone.farm;
+    const leaf = this.zone.id === 'finca' ? MATS.leaf : new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.25 + this.rng() * 0.1, 0.45, 0.32), flatShading: true });
+    const fruit = this.zone.id === 'finca' ? MATS.cherry : new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(this.rng(), 0.6, 0.55), flatShading: true });
+    this.addStation(farm.stationId, () => coffeeField(farm.w, farm.h, createRng(this.zone.seed + 1), { leaf, fruit }), farm.x, farm.y, farm.w, farm.h, 'farm');
+    for (const p of this.plots) this.addStation(p.stationId, (built) => (built ? stationModel(p.stationId) : emptyPlot()), p.x, p.y, 3, 3, 'station');
+    const wh = this.zone.warehouse;
+    this.addStation('dispatch', () => warehouseModel(wh.w, wh.h), wh.x, wh.y, wh.w, wh.h, 'dispatch');
+  }
+
+  addStation(id, make, x, z, w, d, kind) {
+    const label = document.createElement('button');
+    label.type = 'button';
+    label.className = 'tag3d';
+    label.addEventListener('click', () => this.onSelect(id));
+    this.labels.append(label);
+    this.stations[id] = { make, x, z, w, d, kind, label, model: null, built: null, center: new THREE.Vector3(x + w / 2, 0, z + d / 2) };
+    this.refresh(id);
+  }
+
+  // (Re)builds a station's model when it gets built.
+  refresh(id) {
+    const v = this.stations[id];
+    const built = id === 'dispatch' || Boolean(this.game.state.stations[id]);
+    if (v.built === built) return;
+    v.built = built;
+    if (v.model) this.scene.remove(v.model);
+    v.model = v.make(built);
+    v.model.position.x += v.x;
+    v.model.position.z += v.z;
+    v.model.traverse((o) => o.isMesh && (o.userData.station = id));
+    this.scene.add(v.model);
+  }
+
+  pickAt(x, y) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
+    const models = Object.values(this.stations).map((v) => v.model);
+    const hit = this.ray.intersectObjects(models, true)[0];
+    if (hit) return hit.object.userData.station;
+    // Open ground inside a station's footprint picks it too (plots and fields are low).
+    const p = this.cam.ground(x, y);
+    if (!p) return null;
+    return Object.entries(this.stations).find(([, v]) => p.x >= v.x && p.x <= v.x + v.w && p.z >= v.z && p.z <= v.z + v.d)?.[0] ?? null;
+  }
+
+  select(id) {
+    this.selected = id;
+    for (const [sid, v] of Object.entries(this.stations)) v.label.classList.toggle('on', sid === id);
+    if (id && this.stations[id]) this.cam.goal.target.copy(this.stations[id].center);
+  }
+
+  setGuide(id) {
+    this.guideId = id && this.stations[id] ? id : null;
+  }
+
+  syncMovers() {
+    const state = this.game.state;
+    const pos = ROAD_POS[this.zone.id] ?? {};
+    const alive = new Set();
+    for (const m of state.mules ?? []) {
+      if (zoneOf(m.from) !== this.zone.id || pos[m.from] === undefined || pos[m.to] === undefined) continue;
+      alive.add(m.id);
+      let view = this.mules.get(m.id);
+      if (!view) {
+        view = muleModel();
+        this.mules.set(m.id, view);
+        this.scene.add(view);
+      }
+      const a = pos[m.from];
+      const b = pos[m.to];
+      const f = Math.min(m.t / m.duration, 1);
+      const going = m.phase === 'go';
+      const p = pointAtDistance(this.zone.muleRoad, going ? a + (b - a) * f : b + (a - b) * f);
+      const dir = going === b > a ? 1 : -1;
+      view.position.set(p.gx, Math.abs(Math.sin(this.time * 9 + m.id)) * 0.03, p.gy);
+      view.rotation.y = -Math.atan2(p.dy * dir, p.dx * dir);
+      view.userData.sacks.visible = going;
+    }
+    for (const [id, view] of this.mules) {
+      if (alive.has(id)) continue;
+      this.scene.remove(view);
+      this.mules.delete(id);
+    }
+    const jeeps = jeepsOf(state, this.zone.id);
+    this.jeeps.forEach((view, k) => {
+      const j = jeeps[k];
+      const road = k ? this.zone.jeepRoad2 : this.zone.jeepRoad;
+      view.visible = Boolean(j && road);
+      if (!view.visible) return;
+      const half = DISPATCH.tripTime / 2;
+      let f = 0;
+      let back = false;
+      if (j.phase === 'out') f = j.t / half;
+      else if (j.phase === 'back') {
+        f = 1 - j.t / half;
+        back = true;
+      }
+      const p = pointAt(road, f * f * (3 - 2 * f));
+      view.position.set(p.gx, 0, p.gy);
+      view.rotation.y = -Math.atan2(back ? -p.dy : p.dy, back ? -p.dx : p.dx);
+    });
+  }
+
+  // Sun, sky and lit windows from the hour (the country clock; event boards at 10:00; the plaza on its own).
+  light() {
+    const state = this.game.state;
+    const h = hourOf(this.zone.season ? state.playTime : state.event ? EVENT_DAYTIME : clockOf(state));
+    this.dayNight.hour = h;
+    const a = ((h - 6) / 24) * Math.PI * 2;
+    const up = Math.sin(a);
+    const N = this.N;
+    this.sun.position.set(N / 2 + Math.cos(a) * N * 1.2, Math.max(up, 0.05) * N * 1.2 + 2, N / 2 + N * 0.45);
+    const day = THREE.MathUtils.smoothstep(up, -0.1, 0.25);
+    const dusk = Math.max(0, 1 - Math.abs(up) * 4) * (up > -0.15 ? 1 : 0);
+    const sky = (this.sky ??= new THREE.Color());
+    sky.setHex(0x0f1a33).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.5);
+    this.scene.background = sky;
+    this.scene.fog.color.copy(sky);
+    this.sun.intensity = 2.4 * day;
+    this.sun.color.setHex(dusk > 0.3 ? 0xffc48a : 0xfff1d6);
+    this.hemi.intensity = 0.25 + 0.75 * day;
+    MATS.window.emissive.setHex(day < 0.5 ? 0xffc864 : 0x000000);
+    MATS.window.emissiveIntensity = 1 - day;
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.refreshIn = (this.refreshIn ?? 0) - dt;
+    if (this.refreshIn <= 0) {
+      this.refreshIn = 0.5;
+      for (const id of Object.keys(this.stations)) this.refresh(id);
+    }
+    this.cam.update(dt);
+    this.syncMovers();
+    this.light();
+    const g = this.guideId && this.stations[this.guideId];
+    this.guide.visible = Boolean(g);
+    if (g) this.guide.position.set(g.center.x, (g.kind === 'farm' ? 1.6 : 3.4) + Math.abs(Math.sin(this.time * 3)) * 0.4, g.center.z);
+    this.guide.rotation.y += dt * 2;
+    this.placeLabels();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  placeLabels() {
+    const W = this.host.clientWidth;
+    const H = this.host.clientHeight;
+    const p = (this.v3 ??= new THREE.Vector3());
+    const state = this.game.state;
+    for (const [id, v] of Object.entries(this.stations)) {
+      p.copy(v.center).setY(v.built || v.kind !== 'station' ? LABEL_Y[v.kind] : LABEL_Y.plot).project(this.camera);
+      if (p.z > 1) {
+        v.label.hidden = true;
+        continue;
+      }
+      v.label.hidden = false;
+      v.label.style.transform = `translate(-50%, -50%) translate(${((p.x + 1) / 2) * W}px, ${((1 - p.y) / 2) * H}px)`;
+      const st = state.stations[id];
+      const text = id === 'dispatch' ? `🚙 ${t('Bodega')}` : `${iconOf(id)} ${STATIONS_BY_ID[id]?.name ?? id}${st ? ` · ${st.level}` : ''}`;
+      if (v.label.textContent !== text) v.label.textContent = text;
+      v.label.classList.toggle('locked', !v.built);
+    }
+  }
+
+  resize() {
+    const w = this.host.clientWidth || innerWidth;
+    const h = this.host.clientHeight || innerHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  destroy() {
+    const n = this.cam.now;
+    const s = this.settings();
+    if (s) (s.camera3d ??= {})[this.zone.id] = { x: +n.target.x.toFixed(2), z: +n.target.z.toFixed(2), distance: +n.distance.toFixed(2), yaw: +n.yaw.toFixed(3), pitch: +n.pitch.toFixed(3) };
+    this.cam.dispose?.();
+    this.renderer.domElement.removeEventListener('pointerup', this.tap);
+    this.labels.remove();
+    this.scene.traverse((o) => {
+      if (o.isMesh || o.isInstancedMesh) o.geometry?.dispose();
+    });
+  }
+}
+const SKY_DAY = new THREE.Color(0xa9d3ee);
+const SKY_DUSK = new THREE.Color(0xf2a86b);

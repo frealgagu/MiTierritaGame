@@ -113,6 +113,9 @@ export default {
   '💰 De dónde sale': '💰 Where it comes from',
   'Lo que gana por segundo la región que estás viendo, zona por zona, y lo que lo multiplica.': 'What the region you are viewing earns per second, zone by zone, and what multiplies it.',
   // v4.1.3: los viajes entre zonas
+  'Vista del mapa': 'Map view',
+  '🗺️ 2D': '🗺️ 2D',
+  '🧊 3D (beta)': '🧊 3D (beta)',
   'Viajes entre zonas': 'Travel between zones',
   '🗺️ Con el viaje': '🗺️ Show the trip',
   '⚡ Directo': '⚡ Direct',

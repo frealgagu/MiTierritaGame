@@ -1,4 +1,4 @@
-// A real-time-strategy camera in the style of 0 A.D. (v6.1 PoC): it looks at a point on the ground from a distance,
+// A real-time-strategy camera in the style of 0 A.D. (v6.1): it looks at a point on the ground from a distance,
 // turned (yaw) and tilted (pitch), and every move eases in.
 //   Keyboard (once the view has the focus): WASD or the arrows move; Q / E turn; R / F tilt; + / − or Z / X zoom; Space goes back to the start.
 //   Mouse: the wheel zooms; dragging with the middle button (or the left one on empty ground) moves; dragging with the
@@ -55,16 +55,27 @@ export class RtsCamera {
     return ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), p) ? p : null;
   }
 
+  // Every listener goes through here so dispose() can take them all off (the canvas is shared between zones).
+  on(target, type, fn, opts) {
+    target.addEventListener(type, fn, opts);
+    (this.off ??= []).push(() => target.removeEventListener(type, fn, opts));
+  }
+
+  dispose() {
+    for (const off of this.off ?? []) off();
+    this.off = [];
+  }
+
   bind() {
     const d = this.dom;
-    d.addEventListener('contextmenu', (e) => e.preventDefault());
-    d.addEventListener('wheel', (e) => {
+    this.on(d, 'contextmenu', (e) => e.preventDefault());
+    this.on(d, 'wheel', (e) => {
       e.preventDefault();
       this.zoom(Math.exp(e.deltaY * 0.0012));
     }, { passive: false });
     // Keys only while the view has the focus (a click on it gives it), so the page around it still scrolls.
     d.tabIndex = 0;
-    d.addEventListener('keydown', (e) => {
+    this.on(d, 'keydown', (e) => {
       const k = e.key.toLowerCase();
       if (k === ' ') {
         e.preventDefault();
@@ -75,10 +86,10 @@ export class RtsCamera {
         e.preventDefault();
       }
     });
-    d.addEventListener('blur', () => this.keys.clear());
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    window.addEventListener('blur', () => this.keys.clear());
-    d.addEventListener('pointerdown', (e) => {
+    this.on(d, 'blur', () => this.keys.clear());
+    this.on(window, 'keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    this.on(window, 'blur', () => this.keys.clear());
+    this.on(d, 'pointerdown', (e) => {
       d.focus({ preventScroll: true });
       d.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button, type: e.pointerType });
@@ -86,7 +97,7 @@ export class RtsCamera {
       if (this.pointers.size === 2) this.pinch = this.twoFinger();
       if (e.pointerType === 'mouse' && (e.button === 0 || e.button === 1)) this.grab = this.ground(e.clientX, e.clientY);
     });
-    d.addEventListener('pointermove', (e) => {
+    this.on(d, 'pointermove', (e) => {
       this.mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
@@ -118,9 +129,9 @@ export class RtsCamera {
       this.grab = null;
       this.pinch = this.pointers.size === 2 ? this.twoFinger() : null;
     };
-    d.addEventListener('pointerup', up);
-    d.addEventListener('pointercancel', up);
-    d.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && (this.mouse = null));
+    this.on(d, 'pointerup', up);
+    this.on(d, 'pointercancel', up);
+    this.on(d, 'pointerleave', (e) => e.pointerType === 'mouse' && (this.mouse = null));
   }
 
   twoFinger() {

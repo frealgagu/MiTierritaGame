@@ -6,5 +6,6 @@ import part3 from './code3.js';
 import editor from './editor.js';
 import fiestas from './fiestas.js';
 import music from './music.js';
+import view3d from './view3d.js';
 
-export default { ...part1, ...part2, ...part3, ...editor, ...fiestas, ...music };
+export default { ...part1, ...part2, ...part3, ...editor, ...fiestas, ...music, ...view3d };

@@ -6,6 +6,7 @@ import { clearSave, exportSave, importSave, loadGame, saveGame, saveTooNew, stor
 import { formatDuration, formatNumber } from './core/format.js';
 import { clockOf } from './sim/calendar.js';
 import { Scene } from './render/Scene.js';
+import { Scene3D } from './render3d/Scene3D.js';
 import { HUD } from './ui/HUD.js';
 import { StationPanel } from './ui/StationPanel.js';
 import { ChainView } from './ui/ChainView.js';
@@ -138,6 +139,19 @@ async function start() {
   let board = null;
   const getZone = () => board?.zone ?? view.zone;
   let scene = null;
+  // (v6.1) The map in 2D (Pixi, render/Scene.js) or, with ⚙️ «Vista 3D (beta)», in 3D (render3d/Scene3D.js), with the
+  // same interface; the 2D canvas hides while 3D is on.
+  const host3d = document.getElementById('app3d');
+  const makeScene = (g, zone) => {
+    const three = Boolean(root.settings.view3d);
+    app.canvas.style.visibility = three ? 'hidden' : '';
+    app.stage.visible = !three;
+    const s = three ? new Scene3D(host3d, g, sound, zone) : new Scene(app, g, sound, zone);
+    s.onSelect = select;
+    s.onBackground = () => panel.id && panel.close();
+    s.onTalk = (z) => chatter?.talk(z);
+    return s;
+  };
   const panel = new StationPanel(active, () => scene?.select(null));
   // Target shown by UI: the active region or an open event board.
   let hud, chain, chatter, goals, research, zones, money;
@@ -212,10 +226,7 @@ async function start() {
     music.setRegion(REGIONS_BY_ID[active.state.region].music);
     // Each region has its own decor (v3.10).
     setLook(root.profile, REGION_OF_ZONE[zoneId]);
-    scene = new Scene(app, active, sound, ZONES_BY_ID[zoneId]);
-    scene.onSelect = select;
-    scene.onBackground = () => panel.id && panel.close();
-    scene.onTalk = (z) => chatter?.talk(z);
+    scene = makeScene(active, ZONES_BY_ID[zoneId]);
     if (import.meta.env.DEV) window.__mitierrita = { game: active, root: game, games, scene, panel, select, music };
   };
   showZone(view.zone);
@@ -312,6 +323,15 @@ async function start() {
     eventBar.paintExit();
     exitHint();
   });
+  // (v6.1) Map view: 2D or 3D (beta). Switching redraws the zone (or event board) being played.
+  const viewSelect = document.getElementById('view-mode');
+  viewSelect.value = root.settings.view3d ? '3d' : '2d';
+  viewSelect.addEventListener('change', () => {
+    root.settings.view3d = viewSelect.value === '3d';
+    if (panel.id) panel.close();
+    scene.destroy();
+    scene = makeScene(board ? board.game : active, ZONES_BY_ID[board ? board.zone : view.zone]);
+  });
   // Zone travel (v4.1.3): animated trip on the map (default) or instant direct switch.
   const travelSelect = document.getElementById('travel-mode');
   const travelHint = () => {
@@ -345,10 +365,7 @@ async function start() {
     // villancico (audio/songs.js); going back to the map plays the region's music again (showZone).
     setLook(root.profile, season ? 'cafetero' : REGION_OF_ZONE[zoneId]);
     if (season) music.setRegion(season);
-    scene = new Scene(app, eg, sound, ZONES_BY_ID[zoneId]);
-    scene.onSelect = select;
-    scene.onBackground = () => panel.id && panel.close();
-    scene.onTalk = (z) => chatter?.talk(z);
+    scene = makeScene(eg, ZONES_BY_ID[zoneId]);
     useGame(eg);
     document.body.classList.add('event-mode');
     catchUpBoard(eg);
@@ -395,10 +412,7 @@ async function start() {
     setLook(profile, REGION_OF_ZONE[board.zone]);
     if (panel.id) panel.close();
     scene.destroy();
-    scene = new Scene(app, board.game, sound, ZONES_BY_ID[board.zone]);
-    scene.onSelect = select;
-    scene.onBackground = () => panel.id && panel.close();
-    scene.onTalk = (z) => chatter?.talk(z);
+    scene = makeScene(board.game, ZONES_BY_ID[board.zone]);
   });
   for (const [id, tab] of [['album-btn', 'album'], ['decor-btn', 'decor'], ['logros-btn', 'logros'], ['offline-btn', 'offline']]) {
     document.getElementById(id).addEventListener('click', () => {
