@@ -23,11 +23,15 @@ isometric, about 19,500 lines, 10,300 of them hand-drawn buildings) is replaced.
   Eased motion, bounds.
 - Picking: tap a building to select it (panel with level and production); HTML labels follow the stations.
 
-## Phase 1 — A 3D renderer beside the 2D one
+## Phase 1 — A 3D renderer beside the 2D one (done, v6.1.0 in development)
 
 `src/render3d/`: a `Scene3D` with the interface `main.js` uses from `render/Scene.js` (update, select, setGuide,
 pickAt/stationAt, stationWorldPoint, resize, destroy, onSelect/onBackground/onTalk), so both renderers can be
-switched by a setting (⚙️ «Vista 3D (beta)») and compared on the same save. Camera state per zone in the settings.
+switched by a setting (⚙️ › Vista del mapa: 2D or 3D beta) and compared on the same save. Camera state per zone in the settings.
+
+Done: `render3d/Scene3D.js` (lazy wrapper, three.js in its own chunk of about 140 KB gzipped) and `render3d/View3D.js`
+(any zone, live mules and Willys, labels that select, guide arrow, camera per zone, one shared WebGL renderer). The
+proof of concept page now runs the same `View3D`.
 
 ## Phase 2 — Terrain for every zone
 

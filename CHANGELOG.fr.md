@@ -1,5 +1,8 @@
 # Journal des modifications
 
+## v6.1.0 — La carte en 3D (bêta)
+- **🧊 La carte en 3D (bêta) :** dans ⚙️ › Vue de la carte, choisis 3D et parcours chaque zone comme dans un jeu de stratégie : fais glisser pour te déplacer, pince pour zoomer, deux doigts pour tourner et incliner (sur ordinateur, WASD, Q/E, R/F et la molette). Les stations, les mules et la Willys suivent le jeu, et le jour devient nuit avec l’horloge du pays. Les bâtiments sont encore simples ; chacun aura son propre modèle.
+
 ## v6.0.0 — Instruments et limites
 - **⚡ Tout au maximum, dans l’éditeur de parties :** une option repliée à la fin de son onglet 🛠️ Avancé crée une partie où tout est au plafond pour faire des tests (régions, événements, fêtes, album, succès…), en gardant tes réglages.
 - **🎻 Coupe des instruments :** ⚙️ propose la liste des 36 instruments de la musique ; coupe ceux que tu ne veux pas entendre (le tiple, la basse, même la mélodie) et ils se taisent dans tous les morceaux à la fois.

@@ -322,7 +322,13 @@ export class View3D {
     const H = this.host.clientHeight;
     const p = (this.v3 ??= new THREE.Vector3());
     const state = this.game.state;
+    // From far away (the whole of a big zone) only the selected and the guided station keep their label.
+    const far = this.cam.now.distance > 32;
     for (const [id, v] of Object.entries(this.stations)) {
+      if (far && id !== this.selected && id !== this.guideId) {
+        v.label.hidden = true;
+        continue;
+      }
       p.copy(v.center).setY(v.built || v.kind !== 'station' ? LABEL_Y[v.kind] : LABEL_Y.plot).project(this.camera);
       if (p.z > 1) {
         v.label.hidden = true;

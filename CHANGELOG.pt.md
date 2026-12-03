@@ -1,5 +1,8 @@
 # Registro de alterações
 
+## v6.1.0 — O mapa em 3D (beta)
+- **🧊 O mapa em 3D (beta):** em ⚙️ › Visão do mapa, escolha 3D e percorra cada zona como num jogo de estratégia: arraste para se mover, pince para aproximar, dois dedos para girar e inclinar (no computador, WASD, Q/E, R/F e a roda). As estações, as mulas e o Willys seguem o jogo, e o dia vira noite com o relógio do país. Os prédios ainda são simples; cada um terá seu próprio modelo.
+
 ## v6.0.0 — Instrumentos e limites
 - **⚡ Tudo no máximo, no editor de partidas:** uma opção recolhida no fim da aba 🛠️ Avançado monta uma partida com tudo no limite para fazer testes (regiões, eventos, festas, álbum, conquistas…), mantendo suas configurações.
 - **🎻 Desligue instrumentos:** em ⚙️ há uma lista com os 36 instrumentos da música; desligue os que não quiser ouvir (o tiple, o baixo, até a melodia) e eles se calam em todas as músicas de uma vez.
