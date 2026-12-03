@@ -26,3 +26,28 @@ test('every kind of plant builds as instanced meshes (v7.0.0)', () => {
     assert.ok(g.children.length > 0 && g.children.every((m) => m.isInstancedMesh && m.count === 2), kind);
   }
 });
+
+test('every station has a building in 3D, and only a handful fall back to a plain house (v7.0.0)', async () => {
+  const { STATIONS } = await import('../src/data/stations.js');
+  const { PLAZA_STATIONS } = await import('../src/data/plaza.js');
+  const { ARCHETYPE_NAMES, archetypeOf, buildingModel } = await import('../src/render3d/buildings.js');
+  const sources = new Set(ZONE_LIST.map((z) => z.farm.stationId));
+  let warnings = 0;
+  const warn = console.warn;
+  console.warn = () => warnings++;
+  const plain = [];
+  try {
+    for (const s of [...STATIONS, ...PLAZA_STATIONS]) {
+      assert.ok(ARCHETYPE_NAMES.includes(archetypeOf(s.id)), s.id);
+      const model = buildingModel(s.id);
+      let meshes = 0;
+      model.traverse((o) => o.isMesh && meshes++);
+      assert.ok(meshes > 0, s.id);
+      if (!sources.has(s.id) && archetypeOf(s.id) === 'house') plain.push(s.id);
+    }
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warnings, 0, 'no material without a color');
+  assert.ok(plain.length <= 10, `plain houses: ${plain.join(', ')}`);
+});

@@ -43,11 +43,15 @@ Done: `render3d/themes.js` (a look for each of the 40 zone themes and the towns 
 (instanced low-poly kinds); sea around the island and beyond the coast; Vélez's plaza. Left for later: rivers, the
 TransMilenio lane's details, the decor chosen in the album (`render/look.js`), animals that walk.
 
-## Phase 3 — Buildings
+## Phase 3 — Buildings (first pass done)
 
 The largest part: 415 stations drawn by hand in 2D. Proposed: grow the kit (walls, roofs, sheds, tanks, chimneys,
 belts, silos, kilns, signs, crops) and give each station a short recipe, grouped by archetypes, region by region.
 Alternative: glTF models made by an artist (prettier, heavier, needs licensing and a pipeline).
+
+Done: `render3d/buildings.js`, 24 archetypes assigned by rules on each station's name (5 of the 415 fall back to a
+plain house; the sources are their fields), with smoke and turning wheels. Each station's own recipe, where the
+archetype is not enough, comes with Phase 8.
 
 ## Phase 4 — What moves
 

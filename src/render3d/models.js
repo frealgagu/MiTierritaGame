@@ -3,7 +3,7 @@
 // the rest a house told apart by its id), instead of the hand-drawn 2D art. One tile is one unit; y is up; a station's footprint starts at its (x, z) corner.
 import * as THREE from 'three';
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, flatShading: true, ...extra });
+export const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, flatShading: true, ...extra });
 export const MATS = {
   wall: mat(0xf4efe3),
   roof: mat(0xb5532f),
@@ -32,20 +32,20 @@ export const MATS = {
 // Colonial trims (zócalo, doors, windows) by station: the colors of the Eje Cafetero's houses.
 const TRIM = { wetmill: 0x2e6fa8, dryer: 0xd9a21b, huller: 0x3f8f4f, roaster: 0xb8322a, grinder: 0x7b3fa0, packer: 0x1f7a7a, composter: 0x6b8e23, warehouse: 0xb8322a };
 
-const box = (w, h, d, m) => {
+export const box = (w, h, d, m) => {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 };
-const cyl = (r1, r2, h, m, seg = 10) => {
+export const cyl = (r1, r2, h, m, seg = 10) => {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, seg), m);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 };
-const at = (obj, x, y, z) => (obj.position.set(x, y, z), obj);
+export const at = (obj, x, y, z) => (obj.position.set(x, y, z), obj);
 
 // A gable roof (a triangular prism) over a w × d box, ridge along x.
-function gable(w, d, h, m, overhang = 0.15) {
+export function gable(w, d, h, m, overhang = 0.15) {
   const W = w / 2 + overhang;
   const D = d / 2 + overhang;
   const g = new THREE.BufferGeometry();
@@ -82,7 +82,7 @@ export function house(w, d, h, trim, { roof = MATS.roof, windows = 2 } = {}) {
 }
 
 // Each Finca station from the kit (footprint 3 × 3 tiles).
-const RECIPES = {
+export const RECIPES = {
   wetmill(g, t) {
     g.add(at(house(1.6, 1.4, 1.1, t), -0.4, 0, -0.3));
     for (const [x, z] of [[0.75, 0.2], [0.75, 0.95]]) {
@@ -137,11 +137,11 @@ const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 function generic(g, id) {
   const h = hash(id);
   const w = 1.8 + (h % 5) * 0.12;
-  const d = 1.4 + ((h >> 3) % 4) * 0.12;
-  const roof = (h >> 5) % 4 === 0 ? MATS.metalDark : MATS.roof;
-  g.add(at(house(w, d, 1.1 + ((h >> 7) % 3) * 0.1, PALETTE[h % PALETTE.length], { roof, windows: 2 + ((h >> 9) % 2) }), -0.1, 0, -0.1));
-  if ((h >> 11) % 3 === 0) g.add(at(box(0.3, 1.2, 0.3, MATS.brick), w / 2 - 0.3, 1.3, -0.4));
-  if ((h >> 13) % 3 === 1) g.add(at(cyl(0.3, 0.3, 0.8, MATS.metal), 1.05, 0.4, 0.9));
+  const d = 1.4 + ((h >>> 3) % 4) * 0.12;
+  const roof = (h >>> 5) % 4 === 0 ? MATS.metalDark : MATS.roof;
+  g.add(at(house(w, d, 1.1 + ((h >>> 7) % 3) * 0.1, PALETTE[h % PALETTE.length], { roof, windows: 2 + ((h >>> 9) % 2) }), -0.1, 0, -0.1));
+  if ((h >>> 11) % 3 === 0) g.add(at(box(0.3, 1.2, 0.3, MATS.brick), w / 2 - 0.3, 1.3, -0.4));
+  if ((h >>> 13) % 3 === 1) g.add(at(cyl(0.3, 0.3, 0.8, MATS.metal), 1.05, 0.4, 0.9));
 }
 
 // A built station: its recipe centered on its 3 × 3 footprint.
@@ -152,7 +152,7 @@ export function stationModel(id, w = 3, d = 3) {
   g.position.set(w / 2, 0, d / 2);
   const holder = new THREE.Group();
   holder.add(g);
-  holder.userData.smokeFrom = g.userData.smokeFrom;
+  holder.userData.smokeFrom = g.userData.smokeFrom?.clone().add(g.position);
   holder.userData.wheel = g.userData.wheel;
   return holder;
 }

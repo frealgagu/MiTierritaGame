@@ -15,7 +15,8 @@ import { buildTileMap } from '../render/tileMap.js';
 import { ICON_FONT } from '../data/icons.js';
 import { t } from '../i18n/index.js';
 import { RtsCamera } from './RtsCamera.js';
-import { MATS, coffeeField, emptyPlot, house, jeepModel, muleModel, stationModel, warehouseModel } from './models.js';
+import { MATS, coffeeField, emptyPlot, house, jeepModel, muleModel, warehouseModel } from './models.js';
+import { buildingModel } from './buildings.js';
 import { BULB, plants } from './nature.js';
 import { decorSpots, fieldModel, themeOf } from './themes.js';
 
@@ -212,7 +213,7 @@ export class View3D {
     // The source's field by theme (render3d/themes.js); the Finca keeps its coffee with cherries.
     const field = () => (this.zone.theme === 'coffee' ? coffeeField(farm.w, farm.h, createRng(this.zone.seed + 1)) : fieldModel({ ...this.zone, farm: { ...farm, x: 0, y: 0 } }, createRng(this.zone.seed + 1)));
     this.addStation(farm.stationId, field, farm.x, farm.y, farm.w, farm.h, 'farm');
-    for (const p of this.plots) this.addStation(p.stationId, (built) => (built ? stationModel(p.stationId) : emptyPlot()), p.x, p.y, 3, 3, 'station');
+    for (const p of this.plots) this.addStation(p.stationId, (built) => (built ? buildingModel(p.stationId) : emptyPlot()), p.x, p.y, 3, 3, 'station');
     const wh = this.zone.warehouse;
     this.addStation('dispatch', () => warehouseModel(wh.w, wh.h), wh.x, wh.y, wh.w, wh.h, 'dispatch');
   }
@@ -311,6 +312,37 @@ export class View3D {
     });
   }
 
+  // Chimneys smoke and mill wheels turn (on built stations).
+  animate(dt) {
+    const puffs = (this.puffs ??= []);
+    const geo = (this.puffGeo ??= new THREE.IcosahedronGeometry(0.16, 0));
+    for (const v of Object.values(this.stations)) {
+      const m = v.model;
+      if (!v.built || !m) continue;
+      if (m.userData.wheel) m.userData.wheel.rotation.x += dt * 1.5;
+      if (m.userData.smokeFrom && puffs.length < 120 && Math.random() < dt * 2.5) {
+        const p = new THREE.Mesh(geo, MATS.smoke.clone());
+        p.position.copy(m.userData.smokeFrom).add(m.position);
+        p.userData.life = 2.5;
+        this.scene.add(p);
+        puffs.push(p);
+      }
+    }
+    for (let i = puffs.length - 1; i >= 0; i--) {
+      const p = puffs[i];
+      p.userData.life -= dt;
+      p.position.y += dt * 0.6;
+      p.position.x += dt * 0.2;
+      p.scale.multiplyScalar(1 + dt * 0.5);
+      p.material.opacity = Math.max(0, p.userData.life / 2.5) * 0.5;
+      if (p.userData.life <= 0) {
+        this.scene.remove(p);
+        p.material.dispose();
+        puffs.splice(i, 1);
+      }
+    }
+  }
+
   // Sun, sky and lit windows from the hour (the country clock; event boards at 10:00; the plaza on its own).
   light() {
     const state = this.game.state;
@@ -343,6 +375,7 @@ export class View3D {
     }
     this.cam.update(dt);
     this.syncMovers();
+    this.animate(dt);
     this.light();
     const g = this.guideId && this.stations[this.guideId];
     this.guide.visible = Boolean(g);

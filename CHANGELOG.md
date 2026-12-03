@@ -1,7 +1,7 @@
 # Changelog
 
 ## v7.0.0 — The map in 3D (beta)
-- **🧊 The map in 3D (beta):** in ⚙️ › Map view, choose 3D and move around every zone like in a strategy game: drag to move, pinch to zoom, two fingers to turn and tilt (on a computer, WASD, Q/E, R/F and the wheel). Stations, mules and the Willys follow the game, and day turns to night with the country clock. Each zone has its own ground and plants: coffee and plantain, rice paddies, pastures with cattle, lakes with water lilies, palms and cactus, towns with their houses and the sea on the coast. The buildings are still simple; each will get its own model.
+- **🧊 The map in 3D (beta):** in ⚙️ › Map view, choose 3D and move around every zone like in a strategy game: drag to move, pinch to zoom, two fingers to turn and tilt (on a computer, WASD, Q/E, R/F and the wheel). Stations, mules and the Willys follow the game, and day turns to night with the country clock. Each zone has its own ground and plants: coffee and plantain, rice paddies, pastures with cattle, lakes with water lilies, palms and cactus, towns with their houses and the sea on the coast. Each station is built as what it is: mills with their wheel, clay kilns that smoke, market stalls under striped awnings, open kitchens with the pot on the fire, piers with their boat, workshops, factory sheds, tanks, barns with their corral, greenhouses, hotels, a maloca, stages and a stone bridge.
 
 ## v6.0.0 — Instruments and limits
 - **⚡ Everything at its maximum, in the save editor:** a folded option at the end of its 🛠️ Advanced tab makes a game with everything at its top for testing (regions, events, fiestas, album, achievements…), keeping your settings.
