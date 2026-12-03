@@ -1,4 +1,4 @@
-// A real-time-strategy camera in the style of 0 A.D. (v6.1): it looks at a point on the ground from a distance,
+// A real-time-strategy camera in the style of 0 A.D. (v7.0.0): it looks at a point on the ground from a distance,
 // turned (yaw) and tilted (pitch), and every move eases in.
 //   Keyboard (once the view has the focus): WASD or the arrows move; Q / E turn; R / F tilt; + / − or Z / X zoom; Space goes back to the start.
 //   Mouse: the wheel zooms; dragging with the middle button (or the left one on empty ground) moves; dragging with the

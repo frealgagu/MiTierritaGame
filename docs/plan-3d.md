@@ -1,4 +1,4 @@
-# Plan: the game in 3D (v6.1+, development)
+# Plan: the game in 3D (v7.0.0, development)
 
 Goal: the game drawn in 3D, with a camera that moves like a real-time strategy game (0 A.D.): pan, turn, tilt and
 zoom freely over each zone, on a computer and on a phone. The simulation (`src/sim`, `src/core`) and the HTML
@@ -23,7 +23,7 @@ isometric, about 19,500 lines, 10,300 of them hand-drawn buildings) is replaced.
   Eased motion, bounds.
 - Picking: tap a building to select it (panel with level and production); HTML labels follow the stations.
 
-## Phase 1 — A 3D renderer beside the 2D one (done, v6.1.0 in development)
+## Phase 1 — A 3D renderer beside the 2D one (done, v7.0.0 in development)
 
 `src/render3d/`: a `Scene3D` with the interface `main.js` uses from `render/Scene.js` (update, select, setGuide,
 pickAt/stationAt, stationWorldPoint, resize, destroy, onSelect/onBackground/onTalk), so both renderers can be
@@ -64,9 +64,15 @@ geometry, levels of detail, battery; three.js adds about 170 KB gzipped. Measure
 
 3D as an optional beta, then the default once every zone is complete; then Pixi and `src/render` go.
 
-## Open decisions
+## Phase 8 — More detail (later)
 
-- Art direction: stylized low-poly (as in the proof of concept) or more detailed models.
-- Whether the 2D view stays as an option.
-- Scope of the first 3D release (the Eje Cafetero first?).
-- Touch gestures for the camera.
+Once every zone has its 3D view: richer models and materials (textures, more parts per building, animated
+workers), better water and sky, closer to the 2D art's level of detail.
+
+## Decisions (the owner, 3 December 2026)
+
+- Art direction: stylized low-poly as in the proof of concept for now; more detail in a later phase (Phase 8).
+- The 2D view stays as an option; 2D is the default at first (may change later).
+- The first 3D release is complete: every region at once, not the Eje Cafetero first.
+- Touch gestures: as in the proof of concept.
+- Versions: development carries 7.0.0 until it is published.

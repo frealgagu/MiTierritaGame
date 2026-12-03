@@ -139,7 +139,7 @@ async function start() {
   let board = null;
   const getZone = () => board?.zone ?? view.zone;
   let scene = null;
-  // (v6.1) The map in 2D (Pixi, render/Scene.js) or, with ⚙️ «Vista 3D (beta)», in 3D (render3d/Scene3D.js), with the
+  // (v7.0.0) The map in 2D (Pixi, render/Scene.js) or, with ⚙️ › Vista del mapa: 3D (beta), in 3D (render3d/Scene3D.js), with the
   // same interface; the 2D canvas hides while 3D is on.
   const host3d = document.getElementById('app3d');
   const makeScene = (g, zone) => {
@@ -323,7 +323,7 @@ async function start() {
     eventBar.paintExit();
     exitHint();
   });
-  // (v6.1) Map view: 2D or 3D (beta). Switching redraws the zone (or event board) being played.
+  // (v7.0.0) Map view: 2D or 3D (beta). Switching redraws the zone (or event board) being played.
   const viewSelect = document.getElementById('view-mode');
   viewSelect.value = root.settings.view3d ? '3d' : '2d';
   viewSelect.addEventListener('change', () => {

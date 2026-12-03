@@ -1,6 +1,6 @@
 # Journal des modifications
 
-## v6.1.0 — La carte en 3D (bêta)
+## v7.0.0 — La carte en 3D (bêta)
 - **🧊 La carte en 3D (bêta) :** dans ⚙️ › Vue de la carte, choisis 3D et parcours chaque zone comme dans un jeu de stratégie : fais glisser pour te déplacer, pince pour zoomer, deux doigts pour tourner et incliner (sur ordinateur, WASD, Q/E, R/F et la molette). Les stations, les mules et la Willys suivent le jeu, et le jour devient nuit avec l’horloge du pays. Les bâtiments sont encore simples ; chacun aura son propre modèle.
 
 ## v6.0.0 — Instruments et limites

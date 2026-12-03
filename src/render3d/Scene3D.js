@@ -1,4 +1,4 @@
-// The 3D map as main.js sees it (v6.1): the same interface as the 2D Scene, while three.js and the 3D view
+// The 3D map as main.js sees it (v7.0.0): the same interface as the 2D Scene, while three.js and the 3D view
 // (render3d/View3D.js) load on their own the first time 3D is chosen, so the 2D game does not carry them. Until the
 // view is ready it keeps what it is told (the selection, the guide) and hands it over.
 export class Scene3D {

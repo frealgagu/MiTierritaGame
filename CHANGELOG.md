@@ -1,6 +1,6 @@
 # Changelog
 
-## v6.1.0 — The map in 3D (beta)
+## v7.0.0 — The map in 3D (beta)
 - **🧊 The map in 3D (beta):** in ⚙️ › Map view, choose 3D and move around every zone like in a strategy game: drag to move, pinch to zoom, two fingers to turn and tilt (on a computer, WASD, Q/E, R/F and the wheel). Stations, mules and the Willys follow the game, and day turns to night with the country clock. The buildings are still simple; each will get its own model.
 
 ## v6.0.0 — Instruments and limits

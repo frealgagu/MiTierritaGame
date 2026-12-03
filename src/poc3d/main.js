@@ -1,4 +1,4 @@
-// The 3D view outside the game (v6.1, development): the game's own 3D map (render3d/View3D.js) on a Finca with its
+// The 3D view outside the game (v7.0.0, development): the game's own 3D map (render3d/View3D.js) on a Finca with its
 // stations built, run by the game's own World and Game, with speeds, a clock line and a station panel. It is what
 // the progress page shows (bundled with tools/poc3d-build.mjs). See docs/plan-3d.md.
 import { createGameState } from '../sim/state.js';

@@ -1,4 +1,4 @@
-// The map in 3D (v6.1, phase 1 of docs/plan-3d.md): any zone drawn with three.js from its tile map, its stations
+// The map in 3D (v7.0.0, phase 1 of docs/plan-3d.md): any zone drawn with three.js from its tile map, its stations
 // from the low-poly kit (render3d/models.js), mules and Willys from the simulation, day and night from the clock,
 // and an RTS camera (render3d/RtsCamera.js). It offers what main.js uses from the 2D Scene (render/Scene.js):
 // onSelect / onBackground / onTalk, `stations`, select, setGuide, update, resize, destroy and `dayNight.hour`.

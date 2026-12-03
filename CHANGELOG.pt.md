@@ -1,6 +1,6 @@
 # Registro de alterações
 
-## v6.1.0 — O mapa em 3D (beta)
+## v7.0.0 — O mapa em 3D (beta)
 - **🧊 O mapa em 3D (beta):** em ⚙️ › Visão do mapa, escolha 3D e percorra cada zona como num jogo de estratégia: arraste para se mover, pince para aproximar, dois dedos para girar e inclinar (no computador, WASD, Q/E, R/F e a roda). As estações, as mulas e o Willys seguem o jogo, e o dia vira noite com o relógio do país. Os prédios ainda são simples; cada um terá seu próprio modelo.
 
 ## v6.0.0 — Instrumentos e limites

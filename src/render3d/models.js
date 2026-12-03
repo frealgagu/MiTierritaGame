@@ -1,4 +1,4 @@
-// Low-poly kit for the 3D view (v6.1, from the proof of concept): a few shared parts (walls, gable roofs, tanks, chimneys,
+// Low-poly kit for the 3D view (v7.0.0, from the proof of concept): a few shared parts (walls, gable roofs, tanks, chimneys,
 // coffee bushes, palms, mules, the Willys) put together into each station by a short recipe (the Finca's so far;
 // the rest a house told apart by its id), instead of the hand-drawn 2D art. One tile is one unit; y is up; a station's footprint starts at its (x, z) corner.
 import * as THREE from 'three';
@@ -130,7 +130,7 @@ const RECIPES = {
   },
 };
 
-// (v6.1) A station without its own recipe yet: a house whose trim, size, roof and chimney come from its id, so
+// (v7.0.0) A station without its own recipe yet: a house whose trim, size, roof and chimney come from its id, so
 // neighbours differ until each gets its recipe (docs/plan-3d.md, phase 3).
 const PALETTE = [0x2e6fa8, 0xd9a21b, 0x3f8f4f, 0xb8322a, 0x7b3fa0, 0x1f7a7a, 0xc2571a, 0x8a5a3a];
 const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -176,7 +176,7 @@ export function emptyPlot() {
   return g;
 }
 
-// Instanced bushes in rows, with their fruit: the Cafetal's coffee (red cherries) by default; (v6.1) any other
+// Instanced bushes in rows, with their fruit: the Cafetal's coffee (red cherries) by default; (v7.0.0) any other
 // source's crop with its own leaf and fruit colors until it has its own model.
 export function coffeeField(w, d, rng, { leaf = MATS.leaf, fruit = MATS.cherry } = {}) {
   const g = new THREE.Group();
